@@ -53,6 +53,12 @@ button,.btn{font:600 18px var(--sans);min-height:48px;padding:10px 22px;border-r
 #keyDlg .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}#keyDlg .row .btn-main{flex:1}
 #keyMsg{min-height:1.5em;margin:.7rem 0 0;font-weight:600}#keyMsg.bad{color:var(--leak)}#keyMsg.ok{color:var(--go)}
 #keyDlg .x{position:absolute;top:10px;right:12px;background:none;color:var(--mute);font-size:28px;min-height:0;padding:4px 10px}
+#calDlg{max-width:560px;width:calc(100% - 32px);max-height:calc(100% - 32px);border:1px solid var(--line);border-radius:20px;padding:0;background:var(--card);color:var(--ink);box-shadow:0 30px 80px #0008}
+#calDlg::backdrop{background:#000a;backdrop-filter:blur(3px)}#calDlg .in{padding:30px 30px 26px}#calDlg h2{font-size:2rem;margin:0 0 .4rem}
+#calDlg h3{font-size:1.15rem;margin:1.4rem 0 .5rem}#calDlg .x{position:absolute;top:10px;right:12px;background:none;color:var(--mute);font-size:28px;min-height:0;padding:4px 10px}
+#calDlg .cbtn{display:block;width:100%;text-align:left;margin:.5rem 0}#calDlg .cbtn small{display:block;font-weight:400;opacity:.8}
+#gList{list-style:none;padding:0;margin:.4rem 0 0}#gList li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+#gList a{white-space:nowrap;font-weight:600;color:var(--go)}
 /* band */
 header{background:var(--band);color:var(--band-ink)}
 nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0;gap:16px;flex-wrap:wrap}
@@ -249,6 +255,18 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
       <div class="row"><button type="submit" class="btn btn-main" id="keyGo">Unlock Pro</button></div></form>
     <p id="keyMsg" role="status"></p>
     <p style="margin:.4rem 0 0;font-size:.9rem;color:var(--mute)">Your key works on up to 3 devices. Keep the email, you'll need it on a new device.</p>
+  </div>
+</dialog>
+<dialog id="calDlg" aria-labelledby="calTitle">
+  <button type="button" class="x" id="calX" aria-label="Close">×</button>
+  <div class="in">
+    <h2 id="calTitle">Add renewal reminders</h2>
+    <p style="margin:0;color:var(--mute)" id="calSub"></p>
+    <button type="button" class="btn btn-main cbtn" id="calApple">Apple Calendar<small>iPhone, iPad or Mac: adds them all at once</small></button>
+    <button type="button" class="btn btn-alt cbtn" id="calFile">Outlook or another calendar app<small>Downloads one file with every reminder; open it to add them</small></button>
+    <h3>Google Calendar</h3>
+    <p style="margin:0;color:var(--mute);font-size:.95rem">Tap <b>Add</b> next to each one, then <b>Save</b> in Google Calendar. Or add them all at once: download the file above, then <a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener">import it in Google Calendar</a> on a computer.</p>
+    <ul id="gList"></ul>
   </div>
 </dialog>
 <script>
@@ -680,11 +698,40 @@ $("sample").onclick=()=>{
   $("raw").value=lines.join("\n"); document.querySelector("details").open=true; $("check").scrollIntoView(); scanText($("raw").value);
 };
 $("csv").onclick=()=>dl("leakfinder.csv","Charge,Frequency,Each,PerYear\n"+found.map(r=>`"${r.name.replace(/"/g,'""')}",${r.freq},${r.each},${r.year.toFixed(2)}`).join("\n"),"text/csv");
+// Calendar reminders: 2 days before each renewal, rolled forward past today, repeating each billing cycle (not weekly ones).
+const CAL_STEP={"Weekly":[0,7],"Every 2 weeks":[0,14],"Monthly":[1,0],"Quarterly":[3,0],"Yearly":[12,0]};
+const CAL_RULE={"Monthly":"FREQ=MONTHLY","Quarterly":"FREQ=MONTHLY;INTERVAL=3","Yearly":"FREQ=YEARLY"};
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
+function reminders(){
+  const today=new Date(); today.setHours(0,0,0,0);
+  return found.map(r=>{ const n=new Date(+r.next); n.setHours(12,0,0,0); const [m,dd]=CAL_STEP[r.freq]||[1,0];
+    for(let g=0; +n-2*864e5<+today && g<600; g++){ if(m) n.setMonth(n.getMonth()+m); else n.setDate(n.getDate()+dd); }
+    const d=new Date(+n-2*864e5), e=new Date(+d+864e5);
+    return {title:`${r.name} renews in 2 days (${money(r.each)})`,details:`${r.freq} charge of ${money(r.each)} (${money(r.year)} a year). Cancel now if you don't use it. Found by Leakfinder: https://getleakfinder.com`,
+      d,e,rule:CAL_RULE[r.freq]||"",name:r.name}; });
+}
+function icsText(list){
+  const x=s=>s.replace(/\\/g,"\\\\").replace(/[,;]/g,m=>"\\"+m).replace(/\n/g,"\\n"), now=ymd(new Date());
+  const ev=list.map((v,i)=>["BEGIN:VEVENT",`UID:lf-${i}-${ymd(v.d)}-${now}@getleakfinder.com`,`DTSTAMP:${now}T000000Z`,`DTSTART;VALUE=DATE:${ymd(v.d)}`,`DTEND;VALUE=DATE:${ymd(v.e)}`,
+    v.rule?`RRULE:${v.rule}`:"",`SUMMARY:${x(v.title)}`,`DESCRIPTION:${x(v.details)}`,"BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${x(v.title)}`,"TRIGGER:PT9H","END:VALARM","END:VEVENT"].filter(Boolean).join("\r\n"));
+  return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Leakfinder//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Leakfinder renewals",...ev,"END:VCALENDAR"].join("\r\n")+"\r\n";
+}
+const isApple=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 $("ics").onclick=()=>{
-  const f=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
-  const ev=found.map((r,i)=>{const d=new Date(+r.next-2*864e5);return `BEGIN:VEVENT\nUID:lf-${i}-${f(d)}@leakfinder\nDTSTAMP:${f(new Date())}T000000Z\nDTSTART;VALUE=DATE:${f(d)}\nSUMMARY:${r.name} renews in 2 days (${money(r.each)})\nDESCRIPTION:Cancel now if you don't use it.\nEND:VEVENT`}).join("\n");
-  dl("leakfinder-reminders.ics",`BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Leakfinder//EN\n${ev}\nEND:VCALENDAR`,"text/calendar");
+  const list=reminders(); if(!list.length) return;
+  $("calSub").textContent=`${list.length} reminder${list.length>1?"s":""}, each 2 days before the charge, repeating every billing cycle.`;
+  const g=v=>"https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(v.title)+"&dates="+ymd(v.d)+"/"+ymd(v.e)+"&details="+encodeURIComponent(v.details)+(v.rule?"&recur="+encodeURIComponent("RRULE:"+v.rule):"");
+  $("gList").innerHTML=list.map(v=>`<li><span>${esc(v.name)} <small style="color:var(--mute)">${v.d.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</small></span><a href="${g(v)}" target="_blank" rel="noopener">Add</a></li>`).join("");
+  $("calDlg").showModal();
 };
+$("calApple").onclick=()=>{
+  const blob=new Blob([icsText(reminders())],{type:"text/calendar"});
+  if(isApple()){ const u=URL.createObjectURL(blob); const w=window.open(u,"_blank"); if(!w) location.href=u; }  // iOS shows "Add All" to Calendar
+  else dl("leakfinder-reminders.ics",blob,"text/calendar");  // Mac: opening the file adds them to Calendar
+};
+$("calFile").onclick=()=>dl("leakfinder-reminders.ics",icsText(reminders()),"text/calendar");
+$("calX").onclick=()=>$("calDlg").close();
+$("calDlg").addEventListener("click",e=>{ if(e.target===$("calDlg")) $("calDlg").close(); });
 function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
 }
 </script>
