@@ -178,7 +178,7 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
           <h3 id="pwTitle">Unlock the full list</h3>
           <p>See every repeating charge with cancel links, add renewal reminders to your calendar, and save the list. Pay once, never again. 30-day money-back promise.</p>
           <div class="row" id="buyRow"><a id="buy" class="btn btn-main" href="#" target="_blank" rel="noopener">Unlock Leakfinder Pro</a></div>
-          <p style="margin:.6rem 0 0"><button type="button" id="codeBtn" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Have an access code?</button></p>
+          <p style="margin:.6rem 0 0"><button type="button" id="codeBtn" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Already bought? Enter your key</button></p>
         </div>
         <div class="price">$12<small>one time</small></div>
       </div>
@@ -217,8 +217,7 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
 <script>
 {
 // ===== CONFIG =====
-// Empty until the Creem store is approved and the live product exists (test link: prod_3X1i19z9oZTR5soJ5k845J)
-const CHECKOUT_URL = "";
+const CHECKOUT_URL = "https://www.creem.io/payment/prod_3X1i19z9oZTR5soJ5k845J";
 const FREE_ROWS = 3;
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
@@ -227,21 +226,50 @@ const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
 const $ = id => document.getElementById(id);
 if (CHECKOUT_URL) $("buy").href = CHECKOUT_URL;
 else $("buyRow").innerHTML = '<span class="btn btn-ghost" style="cursor:default">Pro checkout opens in a day or two. The free scan works now.</span>';
-let pro = false;
-try{ const q=new URLSearchParams(location.search);
-  if(q.get("checkout_id")||q.get("order_id")) localStorage.setItem("lf_pro","1");
-  pro = localStorage.getItem("lf_pro")==="1"; }catch(e){}
-let found = [];
-// Access codes (for the owner, testers, giveaways): only the SHA-256 hash lives here
-const CODES = ["aac362fe553c3a9a4e9ed1197079a6248c53c2069bd4a3f030870ab38dc27ebb"];
-async function tryCode(c){
+let pro = false, found = [];
+// Pro is unlocked only by a Creem license key that Creem confirms on every visit (or the owner's access code).
+// Nothing stored in the browser counts on its own: editing localStorage unlocks nothing.
+const PRODUCT = "prod_3X1i19z9oZTR5soJ5k845J", LIC = "https://api.creem.io/v1/client/licenses/";
+const CODES = ["aac362fe553c3a9a4e9ed1197079a6248c53c2069bd4a3f030870ab38dc27ebb"]; // SHA-256 of owner/tester codes
+const ls = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+ls.set("lf_pro",null); // the old flag no longer means anything
+async function codeOk(c){
   const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(c).trim().toUpperCase())))].map(b=>b.toString(16).padStart(2,"0")).join("");
-  if(!CODES.includes(h)) return false;
-  try{localStorage.setItem("lf_pro","1")}catch(e){} pro=true; return true;
+  return CODES.includes(h);
 }
-(async()=>{const q=new URLSearchParams(location.search), c=q.get("code"); if(!c) return;
-  history.replaceState(null,"",location.pathname+location.hash);
-  if(await tryCode(c)) $("status").textContent="Pro unlocked on this device.";})();
+async function lic(path,body){
+  const r=await fetch(LIC+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  let j={}; try{j=await r.json()}catch(e){} return {code:r.status,j};
+}
+const good=j=>j&&j.product_id===PRODUCT&&j.status==="active"&&(!j.instance||j.instance.status==="active");
+function setPro(v){ pro=v; if(found.length) render(); else $("paywall").classList.toggle("hidden",v); }
+async function checkStored(){
+  const c=ls.get("lf_code"); if(c&&await codeOk(c)) return setPro(true);
+  const k=ls.get("lf_key"), i=ls.get("lf_inst"); if(!k||!i) return;
+  try{ const {code,j}=await lic("validate",{key:k,instance_id:i});
+    if(code===200&&good(j)) return setPro(true);
+    if(code===200||code===400||code===404){ ls.set("lf_key",null); ls.set("lf_inst",null); }
+    else $("status").textContent="Couldn't confirm your Pro key just now. Reload the page in a minute.";
+  }catch(e){ $("status").textContent="Couldn't reach the license check. Check your connection and reload to use Pro."; }
+}
+async function unlock(input){
+  const v=String(input).trim(); if(!v) return "";
+  if(await codeOk(v)){ ls.set("lf_code",v.toUpperCase()); setPro(true); return "ok"; }
+  try{ const {code,j}=await lic("activate",{key:v,instance_name:"web-"+Math.random().toString(36).slice(2,8)});
+    if(code===200&&good(j)&&j.instance){ ls.set("lf_key",v); ls.set("lf_inst",j.instance.id); setPro(true); return "ok"; }
+    if(code===404) return "We couldn't find that key. Copy it exactly from your Creem receipt email.";
+    if(code===200) return "That key isn't for Leakfinder Pro, or it has been turned off.";
+    const m=[].concat(j.message||[]).join(" ");
+    return /limit/i.test(m)?"This key is already in use on 3 devices. Reply to your receipt email and we'll reset it.":(m||"That key didn't work. Try again in a minute.");
+  }catch(e){ return "Couldn't reach the license check. Check your connection and try again."; }
+}
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  if(q.has("code")||q.has("paid")||q.has("checkout_id")) history.replaceState(null,"",location.pathname+location.hash);
+  if(q.get("code")&&await unlock(q.get("code"))==="ok") $("status").textContent="Pro unlocked on this device.";
+  else if(q.has("paid")||q.has("checkout_id")) $("status").innerHTML="<b>Thank you for buying Leakfinder Pro!</b> Your license key is in the receipt email from Creem (check spam too). Click <b>“Already bought? Enter your key”</b> under the Pro box and paste it.";
+  await checkStored();
+})();
 let CUR="USD", DMY=false;
 
 const CANCEL = {
@@ -506,9 +534,8 @@ $("file").onchange=e=>handleFiles(e.target.files);
 ["dragover","dragenter"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.add("over")}));
 ["dragleave","drop"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.remove("over")}));
 $("drop").addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
-$("codeBtn").onclick=async()=>{const c=prompt("Enter your access code"); if(!c) return;
-  if(await tryCode(c)){ if(found.length) render(); else {$("paywall").classList.add("hidden"); $("status").textContent="Pro unlocked on this device."} }
-  else alert("That code didn't work. Check it and try again.");};
+$("codeBtn").onclick=async()=>{const c=prompt("Paste your Leakfinder Pro license key (from your Creem receipt email)"); if(!c) return;
+  const r=await unlock(c); if(r==="ok"){ $("status").textContent="Pro unlocked on this device."; } else if(r) alert(r);};
 $("scan").onclick=()=>scanText($("raw").value);
 $("sample").onclick=()=>{
   const m=["NETFLIX.COM 866-579",15.49,"SIRIUSXM RADIO",17.99,"NORTON *ANTIVIRUS",9.99,"PLANET FITNESS #0421",24.99,"AUDIBLE*US2K3",14.95,"APPLE.COM/BILL ICLOUD",2.99,"AMAZON PRIME*MEMBERSHIP",14.99,"PELOTON MEMBERSHIP",44.00,"ANCESTRY.COM",24.99,"PARAMOUNT+ 888",11.99];
