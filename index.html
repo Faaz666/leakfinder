@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leakfinder — find the subscriptions draining your bank account</title>
+<meta name="claude:search" content="A private subscription finder: drop in a bank statement CSV and it lists every recurring charge with its yearly cost and a cancel link. Dark, minimal landing page with a scanner, results table and a one-time Pro unlock. Similar to a subscription tracker or money-leak audit.">
+<meta name="description" content="Drop in your bank statement CSV. Leakfinder finds every recurring charge in seconds, privately in your browser. Nothing is uploaded.">
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e8eaf0;--mute:#9aa3b2;--accent:#4ade80;--warn:#f87171;--gold:#fbbf24}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:920px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:8px 0 12px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--accent)}
+.sub{color:var(--mute);font-size:18px;max-width:640px}
+.badge{display:inline-block;font-size:13px;color:var(--accent);border:1px solid #2f5f3f;border-radius:99px;padding:2px 10px}
+.drop{margin-top:28px;border:2px dashed var(--line);border-radius:14px;padding:28px;text-align:center;background:var(--panel);cursor:pointer;transition:.15s}
+.drop.over{border-color:var(--accent)}
+textarea{width:100%;min-height:110px;margin-top:14px;background:#0c0e12;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px ui-monospace,Consolas,monospace}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#222733;color:var(--text);padding:9px 16px}
+button.primary{background:var(--accent);color:#06200f;border:0;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;justify-content:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:28px 0 16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.stat b{display:block;font-size:28px}.stat span{color:var(--mute);font-size:14px}
+.stat.big b{color:var(--warn)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:12px;overflow:hidden}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}
+th{color:var(--mute);font-weight:500;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.locked td{filter:blur(5px);user-select:none}
+.tag{font-size:12px;padding:1px 8px;border-radius:99px;background:#2a2f3b;color:var(--mute)}
+.paywall{margin-top:16px;background:linear-gradient(135deg,#1d2a20,#171a21);border:1px solid #2f5f3f;border-radius:14px;padding:22px;text-align:center}
+.paywall h3{margin:0 0 6px}.paywall p{color:var(--mute);margin:0 0 14px}
+.price{font-size:32px;font-weight:700}.price s{color:var(--mute);font-size:18px;font-weight:400}
+a{color:var(--accent)}
+.hidden{display:none}
+.faq{margin-top:48px;color:var(--mute)}.faq b{color:var(--text)}
+input{font:inherit;background:#0c0e12;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:240px}
+.cancel{font-size:13px}
+footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">🔒 100% private: your file never leaves this browser tab</span>
+  <h1>The average person wastes <em>$200+ a year</em> on subscriptions they forgot about.</h1>
+  <p class="sub">Drop in a bank or card statement (CSV). In 3 seconds Leakfinder lists every recurring charge, what it costs you per year, and how to cancel it.</p>
+
+  <div class="drop" id="drop">
+    <b>Drop your statement CSV here</b> or click to choose a file<br>
+    <span style="color:var(--mute);font-size:14px">Works with exports from most banks: Chase, BofA, Wells Fargo, Amex, Capital One, Revolut, Monzo, and more</span>
+    <input type="file" id="file" accept=".csv,.txt" class="hidden">
+  </div>
+  <textarea id="raw" placeholder="…or paste statement rows here (date, description, amount)"></textarea>
+  <div class="row">
+    <button class="primary" id="scan">Find my leaks</button>
+    <button id="sample">Try with sample data</button>
+  </div>
+
+  <section id="results" class="hidden">
+    <div class="stats">
+      <div class="stat big"><b id="sYear">$0</b><span>recurring spend per year</span></div>
+      <div class="stat"><b id="sMonth">$0</b><span>per month</span></div>
+      <div class="stat"><b id="sCount">0</b><span>recurring charges found</span></div>
+    </div>
+    <table>
+      <thead><tr><th>Merchant</th><th>How often</th><th class="num">Each charge</th><th class="num">Per year</th><th>Cancel</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="paywall" id="paywall">
+      <h3 id="pwTitle">Unlock the full list</h3>
+      <p>See every recurring charge, step-by-step cancel guides, and calendar reminders before each renewal. One-time payment. No subscription (obviously).</p>
+      <div class="price"><s>$29</s> $12</div>
+      <div class="row">
+        <a id="buy" href="#" target="_blank" rel="noopener"><button class="primary">Unlock Leakfinder Pro</button></a>
+      </div>
+      <div class="row"><input id="key" placeholder="Already bought? Paste your license key"><button id="activate">Activate</button></div>
+      <p id="keyMsg" style="margin-top:8px"></p>
+    </div>
+    <div class="row hidden" id="proTools">
+      <button id="ics">📅 Export renewal reminders (.ics)</button>
+      <button id="csv">⬇ Export list (CSV)</button>
+    </div>
+  </section>
+
+  <div class="faq">
+    <p><b>Is my data uploaded?</b> No. Everything runs in JavaScript inside this page. You can turn off Wi-Fi after the page loads and it still works.</p>
+    <p><b>How do I get a CSV?</b> In your bank's website or app, open your account, choose "Download transactions" or "Export", and pick CSV. Use the last 3 to 12 months.</p>
+    <p><b>What if it misses something?</b> Leakfinder needs at least two charges from a merchant to spot a pattern, so longer statements find more. Yearly plans need 13+ months of history.</p>
+  </div>
+  <footer>Leakfinder · one-time purchase · 30-day no-questions refund</footer>
+</main>
+<script>
+// ===== CONFIG: fill these in after setting up Lemon Squeezy (see LAUNCH-KIT.md) =====
+const CHECKOUT_URL = "https://YOURSTORE.lemonsqueezy.com/buy/REPLACE_ME";
+const FREE_ROWS = 3;
+// ===================================================================================
+
+const $ = id => document.getElementById(id);
+$("buy").href = CHECKOUT_URL;
+let pro = localStorage.getItem("lf_pro") === "1";
+let found = [];
+
+const CANCEL = {
+  netflix:"https://www.netflix.com/cancelplan", spotify:"https://www.spotify.com/account/subscription/",
+  hulu:"https://secure.hulu.com/account", disney:"https://www.disneyplus.com/account/subscription",
+  amazon:"https://www.amazon.com/mc/manage", prime:"https://www.amazon.com/mc/manage",
+  apple:"https://support.apple.com/en-us/118428", youtube:"https://www.youtube.com/paid_memberships",
+  google:"https://play.google.com/store/account/subscriptions", adobe:"https://account.adobe.com/plans",
+  microsoft:"https://account.microsoft.com/services", dropbox:"https://www.dropbox.com/account/plan",
+  audible:"https://www.audible.com/account/overview", hbo:"https://www.max.com/account", max:"https://www.max.com/account",
+  paramount:"https://www.paramountplus.com/account/", peacock:"https://www.peacocktv.com/account",
+  chatgpt:"https://chatgpt.com/#settings/Subscription", openai:"https://chatgpt.com/#settings/Subscription",
+  claude:"https://claude.ai/settings/billing", anthropic:"https://claude.ai/settings/billing",
+  linkedin:"https://www.linkedin.com/premium/manage/", duolingo:"https://www.duolingo.com/settings/super",
+  canva:"https://www.canva.com/settings/billing-and-teams", nytimes:"https://myaccount.nytimes.com/seg/subscription",
+  patreon:"https://www.patreon.com/settings/memberships", xbox:"https://account.microsoft.com/services",
+  playstation:"https://www.playstation.com/en-us/support/subscriptions/cancel-playstation-plus/",
+  peloton:"https://members.onepeloton.com/preferences/subscriptions", uber:"https://www.uber.com/us/en/u/uber-one/",
+  doordash:"https://www.doordash.com/consumer/membership/", icloud:"https://support.apple.com/en-us/118428",
+  grammarly:"https://account.grammarly.com/subscription", notion:"https://www.notion.so/my-account",
+  planet:"https://www.planetfitness.com/my-account", gym:null
+};
+
+function parseAmount(s){
+  if(s==null) return NaN;
+  s=String(s).trim(); const neg=/^\(.*\)$/.test(s)||/^-/.test(s)||/-$/.test(s);
+  const n=parseFloat(s.replace(/[^0-9.,]/g,"").replace(/,(?=\d{3}\b)/g,"").replace(",","."));
+  return neg?-n:n;
+}
+function parseDate(s){
+  s=String(s).trim().replace(/"/g,"");
+  let m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if(m) return new Date(+m[1],m[2]-1,+m[3]);
+  m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if(m){let y=+m[3]; if(y<100) y+=2000; let a=+m[1],b=+m[2]; // assume US m/d unless impossible
+    return a>12? new Date(y,b-1,a) : new Date(y,a-1,b);}
+  const d=new Date(s); return isNaN(d)?null:d;
+}
+function splitCSV(line){
+  const out=[];let cur="",q=false;
+  for(const c of line){ if(c=='"'){q=!q;continue} if((c==","||c==";"||c=="\t")&&!q){out.push(cur);cur="";continue} cur+=c }
+  out.push(cur); return out.map(x=>x.trim());
+}
+function normalize(desc){
+  return desc.toLowerCase()
+    .replace(/(pos|debit|credit|card|purchase|recurring|payment|ach|visa|mastercard|paypal \*|sq \*|tst\*|sp \*)/g," ")
+    .replace(/[#*]\S*/g," ").replace(/\d+/g," ").replace(/\b(com|www|inc|llc|ltd|us|usa|ca|ny|uk)\b/g," ")
+    .replace(/[^a-z& ]/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,3).join(" ");
+}
+function parseRows(text){
+  const rows=[];
+  for(const line of text.split(/\r?\n/)){
+    if(!line.trim()) continue;
+    const cells=splitCSV(line); let date=null,amt=NaN,desc="";
+    for(const c of cells){
+      if(!date){const d=parseDate(c); if(d&&/\d/.test(c)&&c.length<=24&&/[-/.]/.test(c)){date=d;continue}}
+      if(isNaN(amt)&&/^[\s($€£-]*[\d,]+\.\d{2}[)\s-]*$/.test(c)){amt=parseAmount(c);continue}
+      if(c.length>desc.length&&/[a-z]/i.test(c)) desc=c;
+    }
+    if(date&&!isNaN(amt)&&desc) rows.push({date,amt:Math.abs(amt),desc,key:normalize(desc)});
+  }
+  return rows;
+}
+function detect(rows){
+  const g={}; rows.forEach(r=>{ if(r.key) (g[r.key]=g[r.key]||[]).push(r) });
+  const res=[];
+  for(const [key,list] of Object.entries(g)){
+    if(list.length<2) continue;
+    list.sort((a,b)=>a.date-b.date);
+    // subscriptions charge (nearly) the same amount: keep charges within 8% of the median,
+    // and drop merchants where most visits vary (groceries, gas, restaurants)
+    const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)];
+    const L=list.filter(r=>Math.abs(r.amt-med)<=Math.max(.5,med*.08));
+    if(L.length<2||L.length<list.length*.6) continue;
+    const gaps=[]; for(let i=1;i<L.length;i++) gaps.push((L[i].date-L[i-1].date)/864e5);
+    const gap=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
+    let freq=null,perYear=0;
+    if(gap>=5&&gap<=9){freq="Weekly";perYear=52}
+    else if(gap>=12&&gap<=17){freq="Every 2 weeks";perYear=26}
+    else if(gap>=26&&gap<=35){freq="Monthly";perYear=12}
+    else if(gap>=85&&gap<=95){freq="Quarterly";perYear=4}
+    else if(gap>=350&&gap<=380){freq="Yearly";perYear=1}
+    if(!freq) continue;
+    const consistent=gaps.filter(x=>Math.abs(x-gap)<=Math.max(4,gap*.15)).length/gaps.length;
+    if(consistent<.6) continue;
+    const name=L[L.length-1].desc.replace(/\s+/g," ").slice(0,38);
+    const cancelKey=Object.keys(CANCEL).find(k=>key.includes(k));
+    const last=L[L.length-1].date;
+    res.push({name,freq,each:L[L.length-1].amt,year:L[L.length-1].amt*perYear,cancel:cancelKey?CANCEL[cancelKey]:null,
+      next:new Date(+last+gap*864e5),count:L.length});
+  }
+  return res.sort((a,b)=>b.year-a.year);
+}
+const money=n=>n.toLocaleString(undefined,{style:"currency",currency:"USD",maximumFractionDigits:n>=1000?0:2});
+
+function render(){
+  $("results").classList.remove("hidden");
+  const year=found.reduce((s,r)=>s+r.year,0);
+  $("sYear").textContent=money(year); $("sMonth").textContent=money(year/12); $("sCount").textContent=found.length;
+  $("tbody").innerHTML = found.length ? found.map((r,i)=>{
+    const locked=!pro&&i>=FREE_ROWS;
+    const c=r.cancel?`<a class="cancel" href="${r.cancel}" target="_blank" rel="noopener">Cancel ↗</a>`:`<span class="tag">search "${esc(r.name.split(" ")[0])} cancel"</span>`;
+    return `<tr class="${locked?"locked":""}"><td>${esc(r.name)}</td><td><span class="tag">${r.freq}</span></td><td class="num">${money(r.each)}</td><td class="num"><b>${money(r.year)}</b></td><td>${locked?"•••":c}</td></tr>`;
+  }).join("") : `<tr><td colspan="5">No recurring charges found. Try a longer statement (3+ months).</td></tr>`;
+  const hidden=Math.max(0,found.length-FREE_ROWS);
+  $("pwTitle").textContent = hidden?`${hidden} more recurring charge${hidden>1?"s":""} hidden, worth ${money(found.slice(FREE_ROWS).reduce((s,r)=>s+r.year,0))}/year`:"Get Pro for reminders and cancel guides";
+  $("paywall").classList.toggle("hidden",pro);
+  $("proTools").classList.toggle("hidden",!pro);
+  $("results").scrollIntoView({behavior:"smooth"});
+}
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function scan(text){ found=detect(parseRows(text)); render(); }
+
+$("drop").onclick=()=>$("file").click();
+$("file").onchange=e=>e.target.files[0]&&e.target.files[0].text().then(scan);
+["dragover","dragenter"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.add("over")}));
+["dragleave","drop"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.remove("over")}));
+$("drop").addEventListener("drop",e=>{const f=e.dataTransfer.files[0]; f&&f.text().then(scan)});
+$("scan").onclick=()=>scan($("raw").value);
+$("sample").onclick=()=>{
+  const m=["NETFLIX.COM 866-579",15.49,"SPOTIFY USA",11.99,"ADOBE *CREATIVE CLD",59.99,"PLANET FITNESS #0421",24.99,"AUDIBLE*US2K3",14.95,"APPLE.COM/BILL ICLOUD",2.99,"CHATGPT SUBSCRIPTION",20.00,"PELOTON MEMBERSHIP",44.00,"DUOLINGO PLUS",12.99,"PARAMOUNT+ 888",11.99];
+  const lines=["Date,Description,Amount"];
+  for(let mo=0;mo<6;mo++){ for(let i=0;i<m.length;i+=2){ lines.push(`2026-${String(mo+6).padStart(2,"0")}-${String(3+i).padStart(2,"0")},${m[i]},-${m[i+1].toFixed(2)}`) }
+    lines.push(`2026-${String(mo+6).padStart(2,"0")}-1${mo},WHOLE FOODS MKT,-${(40+mo*7.3).toFixed(2)}`) }
+  $("raw").value=lines.join("\n"); scan($("raw").value);
+};
+$("activate").onclick=async()=>{
+  const key=$("key").value.trim(); if(!key) return;
+  $("keyMsg").textContent="Checking…";
+  try{
+    const r=await fetch("https://api.lemonsqueezy.com/v1/licenses/activate",{method:"POST",headers:{Accept:"application/json","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({license_key:key,instance_name:"browser"})});
+    const j=await r.json();
+    if(j.activated||j.valid){localStorage.setItem("lf_pro","1");pro=true;render()}
+    else $("keyMsg").textContent=j.error||"That key didn't work. Check your purchase email.";
+  }catch(e){$("keyMsg").textContent="Couldn't reach the license server. Try again."}
+};
+$("csv").onclick=()=>dl("leakfinder.csv","Merchant,Frequency,Each,PerYear\n"+found.map(r=>`"${r.name}",${r.freq},${r.each},${r.year.toFixed(2)}`).join("\n"),"text/csv");
+$("ics").onclick=()=>{
+  const f=d=>d.toISOString().slice(0,10).replace(/-/g,"");
+  const ev=found.map((r,i)=>{const d=new Date(+r.next-2*864e5);return `BEGIN:VEVENT\nUID:lf-${i}-${f(d)}@leakfinder\nDTSTAMP:${f(new Date())}T000000Z\nDTSTART;VALUE=DATE:${f(d)}\nSUMMARY:${r.name} renews in 2 days (${money(r.each)})\nDESCRIPTION:Cancel now if you don't use it. ${r.cancel||""}\nEND:VEVENT`}).join("\n");
+  dl("leakfinder-reminders.ics",`BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Leakfinder//EN\n${ev}\nEND:VCALENDAR`,"text/calendar");
+};
+function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
+</script>
+</body>
+</html>
