@@ -92,12 +92,14 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
 </main>
 <script>
 // ===== CONFIG: fill these in after setting up Lemon Squeezy (see LAUNCH-KIT.md) =====
-const CHECKOUT_URL = "https://www.creem.io/product/prod_3X1i19z9oZTR5soJ5k845J";
+// Empty until the Creem store is approved and the live product exists (test link: prod_3X1i19z9oZTR5soJ5k845J)
+const CHECKOUT_URL = "";
 const FREE_ROWS = 3;
 // ===================================================================================
 
 const $ = id => document.getElementById(id);
-$("buy").href = CHECKOUT_URL;
+if (CHECKOUT_URL) $("buy").href = CHECKOUT_URL;
+else $("buy").outerHTML = '<button disabled style="opacity:.6;cursor:default">Pro checkout opens in a day or two. The free scan works now.</button>';
 let pro = false;
 try{ const q=new URLSearchParams(location.search);
   if(q.get("checkout_id")||q.get("order_id")) localStorage.setItem("lf_pro","1");
