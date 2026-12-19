@@ -284,7 +284,7 @@ function splitCSV(line){
 function normalize(desc){
   return desc.toLowerCase()
     .replace(/(pos|debit|credit|card|purchase|recurring|payment|ach|visa|mastercard|paypal \*|sq \*|tst\*|sp \*)/g," ")
-    .replace(/[#*]\S*/g," ").replace(/\S*\d\S*/g," ").replace(/\b(com|www|inc|llc|ltd|us|usa|ca|ny|uk|to|from|funds?|transfers?|bank|raast|a\/c|acc|dt|eft|ibft|rec|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/g," ")
+    .replace(/[#*]\S*/g," ").replace(/\S*\d\S*/g," ").replace(/\b(com|www|inc|llc|ltd|us|usa|ca|ny|uk|to|from|funds?|transfers?|bank|raast|a\/c|acc|dt|eft|ibft|rec|symmetry|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/g," ")
     .replace(/[^a-z& ]/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,3).join(" ");
 }
 // Free-text lines (PDF statements): "11/15 NETFLIX.COM 866-579 15.49 1,204.33" or "Nov 15 Netflix.com $15.49"
@@ -364,6 +364,17 @@ function setLocale(text){
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+let spent=[];
+// Bank transfer lines like "Fund Transfer to Bank (XYZ), Acc: JANE DOE (123…)" -> "JANE DOE"
+const payee=d=>(d.replace(/^.*\bAcc:\s*/i,"").replace(/\b(dt|date)\s*:.*$/i,"").replace(/\bA\/C\b.*$/i,"").replace(/\(.*?(\)|$)/g,"")
+  .replace(/\b(raast|symmetry|mobile|web|online|funds?|transfers?|to|from|bank)\b/gi,"").replace(/\S*\d\S*/g,"").replace(/[\s,:;%-]+/g," ").trim()||d).slice(0,48);
+function often(){
+  const g={}; spent.forEach(r=>{if(!r.key) return; const x=g[r.key]=g[r.key]||{n:0,t:0,name:r.desc}; x.n++; x.t+=r.amt});
+  const top=Object.values(g).filter(x=>x.n>=3).sort((a,b)=>b.n-a.n||b.t-a.t).slice(0,5);
+  if(!top.length) return "";
+  return `<br><br><b>Where your money goes most often</b> (amounts vary, so these aren't subscriptions):<ul style="margin:.4rem 0 0;padding-left:1.2rem">`+
+    top.map(x=>`<li>${esc(payee(x.name))}: ${x.n} payments, ${money(x.t)} total</li>`).join("")+"</ul>";
+}
 function render(){
   $("results").classList.remove("hidden");
   const year=found.reduce((s,r)=>s+r.year,0);
@@ -371,9 +382,10 @@ function render(){
   const L=["Charge","How often","Each time","Per year","Cancel"];
   $("tbody").innerHTML = found.length ? found.map((r,i)=>{
     const locked=!pro&&i>=FREE_ROWS, ext=/^https?:/.test(r.cancel||"");
+    if(locked) return `<tr class="locked"><td data-l="${L[0]}"><b>Hidden charge ${i-FREE_ROWS+1}</b></td><td data-l="${L[1]}"><span class="tag">Repeats</span></td><td class="num" data-l="${L[2]}">${money(0).replace(/[\d.,]+/,"••.••")}</td><td class="num yr" data-l="${L[3]}">${money(0).replace(/[\d.,]+/,"•••")}</td><td data-l="${L[4]}">Unlock to see</td></tr>`;
     const c=r.cancel?`<a href="${esc(r.cancel)}"${ext?' target="_blank" rel="noopener"':''}>How to cancel${ext?" ↗":""}</a>`:`<span style="color:var(--mute)">Search "${esc(r.name.split(" ")[0])} cancel"</span>`;
     return `<tr class="${locked?"locked":""}"><td data-l="${L[0]}"><b>${esc(r.name)}</b></td><td data-l="${L[1]}"><span class="tag">${r.freq}</span></td><td class="num" data-l="${L[2]}">${money(r.each)}</td><td class="num yr" data-l="${L[3]}">${money(r.year)}</td><td data-l="${L[4]}">${locked?"Unlock to see":c}</td></tr>`;
-  }).join("") : `<tr><td colspan="5">No subscriptions or repeating bills found. If you expected some, add more months: a charge has to appear at least twice at about the same price.</td></tr>`;
+  }).join("") : `<tr><td colspan="5"><b>Good news: no subscriptions or fixed repeating bills.</b> A charge has to appear at least twice at about the same price to count, so if you expected some, add more months.${often()}</td></tr>`;
   const hidden=Math.max(0,found.length-FREE_ROWS);
   $("pwTitle").textContent = hidden?`${hidden} more repeating charge${hidden>1?"s":""} found, worth ${money(found.slice(FREE_ROWS).reduce((s,r)=>s+r.year,0))} a year`:"Get reminders before every renewal";
   $("paywall").classList.toggle("hidden",pro);
@@ -470,10 +482,10 @@ async function handleFiles(files){
     rows.push(...parseRows(text));
     if(!rows.length){$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
     const out=rows.filter(r=>!r.credit);
-    found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`; render();
+    spent=out; found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`; render();
   }catch(e){ $("status").textContent=e.message||"Something went wrong reading that file." }
 }
-function scanText(t){setLocale(t); const rows=parseRows(t); found=detect(rows); $("status").textContent=`Read ${rows.length} transactions.`; render()}
+function scanText(t){setLocale(t); const rows=parseRows(t); spent=rows; found=detect(rows); $("status").textContent=`Read ${rows.length} transactions.`; render()}
 
 $("drop").onclick=()=>$("file").click();
 $("drop").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click()}};
