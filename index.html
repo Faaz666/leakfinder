@@ -375,6 +375,9 @@ function direction(rows){
   const plus=sg.some(r=>r.sign==="+"), neg=sg.filter(r=>r.sign==="-").length, un=sg.filter(r=>r.sign==="").length;
   sg.forEach(r=>{ if(plus) r.credit=r.sign==="+"; else if(neg&&un) r.credit=(neg>=un)?r.sign==="":r.sign==="-"; });
 }
+// "PAYPAL *PATREON MEMBERSHIP" -> "PATREON MEMBERSHIP", "HULU 877-824-4858 CA #9012" -> "HULU": a clean name to search for
+const merchant=n=>n.replace(/\b(paypal|sq|tst|sp|pos|purchase|ach|debit|recurring|card ending|card)\b\s*\*?/gi," ").replace(/[#*]/g," ").replace(/\S*\d\S*/g," ")
+  .replace(/\.com\b/gi,"").replace(/\b(inc|llc|ltd|us|usa)\b/gi," ").replace(/[^\w&+'-]+/g," ").replace(/(^| )-+(?= |$)/g," ").replace(/\s+/g," ").trim().split(" ").filter((w,i)=>!i||!/^(?!TV$)[A-Z]{2}$/.test(w)).slice(0,2).join(" ")||n; // drop state codes like CA, NY
 const NOT_SUB=/\b(atm|cash withdrawal|cash wdl|cash advance|withdrawal #|balance (carried|brought) forward)\b/i;
 function detect(rows){
   const g={}; rows.forEach(r=>{ if(r.key&&!NOT_SUB.test(r.desc)) (g[r.key]=g[r.key]||[]).push(r) });
@@ -465,7 +468,7 @@ function render(){
   $("tbody").innerHTML = found.length ? found.map((r,i)=>{
     const locked=!pro&&i>=FREE_ROWS, ext=/^https?:/.test(r.cancel||"");
     if(locked) return `<tr class="locked"><td data-l="${L[0]}"><b>Hidden charge ${i-FREE_ROWS+1}</b></td><td data-l="${L[1]}"><span class="tag">Repeats</span></td><td class="num" data-l="${L[2]}">${money(0).replace(/[\d.,]+/,"••.••")}</td><td class="num yr" data-l="${L[3]}">${money(0).replace(/[\d.,]+/,"•••")}</td><td data-l="${L[4]}">Unlock to see</td></tr>`;
-    const c=r.cancel?`<a href="${esc(r.cancel)}"${ext?' target="_blank" rel="noopener"':''}>How to cancel${ext?" ↗":""}</a>`:`<span style="color:var(--mute)">Search "${esc(r.name.split(" ")[0])} cancel"</span>`;
+    const c=r.cancel?`<a href="${esc(r.cancel)}"${ext?' target="_blank" rel="noopener"':''}>How to cancel${ext?" ↗":""}</a>`:`<a href="https://www.google.com/search?q=${encodeURIComponent("how to cancel "+merchant(r.name))}" target="_blank" rel="noopener">How to cancel ↗</a>`;
     return `<tr class="${locked?"locked":""}"><td data-l="${L[0]}"><b>${esc(r.name)}</b></td><td data-l="${L[1]}"><span class="tag">${r.freq}</span></td><td class="num" data-l="${L[2]}">${money(r.each)}</td><td class="num yr" data-l="${L[3]}">${money(r.year)}</td><td data-l="${L[4]}">${locked?"Unlock to see":c}</td></tr>`;
   }).join("") : `<tr><td colspan="5"><b>Good news: no subscriptions or fixed repeating bills.</b> A charge has to appear at least twice at about the same price to count, so if you expected some, add more months.${often()}</td></tr>`;
   const hidden=Math.max(0,found.length-FREE_ROWS);
