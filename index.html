@@ -75,8 +75,7 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
       <div class="row">
         <a id="buy" href="#" target="_blank" rel="noopener"><button class="primary">Unlock Leakfinder Pro</button></a>
       </div>
-      <div class="row"><input id="key" placeholder="Already bought? Paste your license key"><button id="activate">Activate</button></div>
-      <p id="keyMsg" style="margin-top:8px"></p>
+      <p style="margin-top:10px;font-size:14px">After paying you're sent straight back here with Pro unlocked. On a new device, open the "Return to Leakfinder" link in your receipt email.</p>
     </div>
     <div class="row hidden" id="proTools">
       <button id="ics">📅 Export renewal reminders (.ics)</button>
@@ -89,17 +88,20 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
     <p><b>How do I get a CSV?</b> In your bank's website or app, open your account, choose "Download transactions" or "Export", and pick CSV. Use the last 3 to 12 months.</p>
     <p><b>What if it misses something?</b> Leakfinder needs at least two charges from a merchant to spot a pattern, so longer statements find more. Yearly plans need 13+ months of history.</p>
   </div>
-  <footer>Leakfinder · one-time purchase · 30-day no-questions refund</footer>
+  <footer>Leakfinder · one-time purchase · 30-day no-questions refund · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="refund.html">Refunds</a> · <a href="https://github.com/Faaz666/leakfinder/issues">Support</a></footer>
 </main>
 <script>
 // ===== CONFIG: fill these in after setting up Lemon Squeezy (see LAUNCH-KIT.md) =====
-const CHECKOUT_URL = "https://YOURSTORE.lemonsqueezy.com/buy/REPLACE_ME";
+const CHECKOUT_URL = "#"; // set to the Creem payment link
 const FREE_ROWS = 3;
 // ===================================================================================
 
 const $ = id => document.getElementById(id);
 $("buy").href = CHECKOUT_URL;
-let pro = localStorage.getItem("lf_pro") === "1";
+let pro = false;
+try{ const q=new URLSearchParams(location.search);
+  if(q.get("checkout_id")||q.get("order_id")) localStorage.setItem("lf_pro","1");
+  pro = localStorage.getItem("lf_pro")==="1"; }catch(e){}
 let found = [];
 
 const CANCEL = {
@@ -224,16 +226,6 @@ $("sample").onclick=()=>{
   for(let mo=0;mo<6;mo++){ for(let i=0;i<m.length;i+=2){ lines.push(`2026-${String(mo+6).padStart(2,"0")}-${String(3+i).padStart(2,"0")},${m[i]},-${m[i+1].toFixed(2)}`) }
     lines.push(`2026-${String(mo+6).padStart(2,"0")}-1${mo},WHOLE FOODS MKT,-${(40+mo*7.3).toFixed(2)}`) }
   $("raw").value=lines.join("\n"); scan($("raw").value);
-};
-$("activate").onclick=async()=>{
-  const key=$("key").value.trim(); if(!key) return;
-  $("keyMsg").textContent="Checking…";
-  try{
-    const r=await fetch("https://api.lemonsqueezy.com/v1/licenses/activate",{method:"POST",headers:{Accept:"application/json","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({license_key:key,instance_name:"browser"})});
-    const j=await r.json();
-    if(j.activated||j.valid){localStorage.setItem("lf_pro","1");pro=true;render()}
-    else $("keyMsg").textContent=j.error||"That key didn't work. Check your purchase email.";
-  }catch(e){$("keyMsg").textContent="Couldn't reach the license server. Try again."}
 };
 $("csv").onclick=()=>dl("leakfinder.csv","Merchant,Frequency,Each,PerYear\n"+found.map(r=>`"${r.name}",${r.freq},${r.each},${r.year.toFixed(2)}`).join("\n"),"text/csv");
 $("ics").onclick=()=>{
