@@ -721,7 +721,7 @@ $("ics").onclick=()=>{
   const list=reminders(); if(!list.length) return;
   $("calSub").textContent=`${list.length} reminder${list.length>1?"s":""}, each 2 days before the charge, repeating every billing cycle.`;
   const g=v=>"https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(v.title)+"&dates="+ymd(v.d)+"/"+ymd(v.e)+"&details="+encodeURIComponent(v.details)+(v.rule?"&recur="+encodeURIComponent("RRULE:"+v.rule):"");
-  $("gList").innerHTML=list.map(v=>`<li><span>${esc(v.name)} <small style="color:var(--mute)">${v.d.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</small></span><a href="${g(v)}" target="_blank" rel="noopener">Add</a></li>`).join("");
+  $("gList").innerHTML=[...list].sort((a,b)=>a.d-b.d).map(v=>`<li><span>${esc(v.name)} <small style="color:var(--mute)">${v.d.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</small></span><a href="${g(v)}" target="_blank" rel="noopener">Add</a></li>`).join("");
   $("calDlg").showModal();
 };
 $("calApple").onclick=()=>{
