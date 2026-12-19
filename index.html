@@ -233,7 +233,13 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
     <div id="keyThanks" hidden><div class="big">🎉</div><h2 id="keyTitle">Payment received. Thank you!</h2>
       <p style="margin:0;color:var(--mute)">One last step: unlock Pro with the license key Creem just emailed you.</p></div>
     <div id="keyPlain"><h2>Unlock Leakfinder Pro</h2><p style="margin:0;color:var(--mute)">Paste the license key from your purchase receipt.</p></div>
-    <ol>
+    <div id="keyAuto" hidden style="margin:1rem 0 .4rem">
+      <p style="margin:0 0 .4rem;font-weight:600">Your license key</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><code id="keyShow" style="flex:1;font-size:1.15rem;padding:12px 14px;letter-spacing:.04em;word-break:break-all"></code>
+      <button type="button" class="btn btn-alt" id="keyCopy">Copy</button></div>
+      <p style="margin:.5rem 0 0;font-size:.9rem;color:var(--mute)">Save it somewhere safe. It's also in your receipt email from Creem.</p>
+    </div>
+    <ol id="keySteps">
       <li>Open the email <b>“Your receipt from Leakfinder”</b> from Creem. Check Spam or Promotions if it isn't in your inbox.</li>
       <li>Find <b>Your license key</b> near the bottom. It looks like <code>ABCDE-FGHIJ-KLMNO-PQRST-UVWXY</code>.</li>
       <li>Copy it and paste it here:</li>
@@ -248,7 +254,8 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
 <script>
 {
 // ===== CONFIG =====
-const CHECKOUT_URL = "https://www.creem.io/payment/prod_3X1i19z9oZTR5soJ5k845J";
+const CHECKOUT_URL = "https://www.creem.io/payment/prod_3X1i19z9oZTR5soJ5k845J"; // fallback if the key server is down
+const KEYS_API = "https://leakfinder-keys.faaz-private.workers.dev"; // the key server (Cloudflare Worker): starts checkouts and hands back the key right after payment
 const FREE_ROWS = 3;
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
@@ -256,6 +263,12 @@ const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
 
 const $ = id => document.getElementById(id);
 if (CHECKOUT_URL) $("buy").href = CHECKOUT_URL;
+// Start checkout through the key server so Creem sends the buyer back with a checkout_id we can turn into their key.
+if (KEYS_API) $("buy").addEventListener("click", async e => {
+  e.preventDefault(); const b=e.currentTarget, t=b.textContent; b.textContent="Opening secure checkout…";
+  try{ const r=await fetch(KEYS_API+"/buy"), j=await r.json(); if(j.url){ location.href=j.url; return; } }catch(_){}
+  b.textContent=t; location.href=CHECKOUT_URL;
+});
 else $("buyRow").innerHTML = '<span class="btn btn-ghost" style="cursor:default">Pro checkout opens in a day or two. The free scan works now.</span>';
 let pro = false, found = [];
 // Pro is unlocked only by a Creem license key that Creem confirms on every visit (or the owner's access code).
@@ -294,9 +307,22 @@ async function unlock(input){
     return /limit/i.test(m)?"This key is already in use on 3 devices. Reply to your receipt email and we'll reset it.":(m||"That key didn't work. Try again in a minute.");
   }catch(e){ return "Couldn't reach the license check. Check your connection and try again."; }
 }
+// Right after payment: ask the key server for this checkout's key, show it, and unlock Pro on the spot.
+async function autoKey(id){
+  const m=$("keyMsg"); m.className=""; m.textContent="Getting your license key…";
+  for(let i=0;i<8;i++){
+    try{ const r=await fetch(KEYS_API+"/key?checkout_id="+encodeURIComponent(id)), j=await r.json();
+      if(j.key){ $("keyShow").textContent=j.key; $("keyAuto").hidden=false; $("keySteps").hidden=true; $("keyIn").value=j.key; $("keyIn").style.display="none";
+        $("keyThanks").querySelector("p").textContent="Here's your license key. We're unlocking Pro for you now.";
+        $("keyForm").requestSubmit(); return; }
+      if(r.status!==202) break; }catch(_){}
+    await new Promise(r=>setTimeout(r,2500));
+  }
+  m.className=""; m.textContent="Your key is on its way by email. Paste it above when it arrives.";
+}
 function openKey(thanks){
   $("keyThanks").hidden=!thanks; $("keyPlain").hidden=thanks; $("keyMsg").textContent=""; $("keyIn").disabled=false;
-  delete $("keyGo").dataset.done; $("keyGo").textContent="Unlock Pro";
+  delete $("keyGo").dataset.done; $("keyGo").textContent="Unlock Pro"; $("keyIn").style.display=""; $("keyAuto").hidden=true; $("keySteps").hidden=false;
   if(pro){ $("keyMsg").className="ok"; $("keyMsg").textContent="✓ Pro is already unlocked on this device."; }
   $("keyDlg").showModal(); setTimeout(()=>$("keyIn").focus(),50);
 }
@@ -304,7 +330,7 @@ function openKey(thanks){
   const q=new URLSearchParams(location.search);
   if(q.has("code")||q.has("paid")||q.has("checkout_id")) history.replaceState(null,"",location.pathname+location.hash);
   if(q.get("code")&&await unlock(q.get("code"))==="ok") $("status").textContent="Pro unlocked on this device.";
-  else if(q.has("paid")||q.has("checkout_id")) openKey(true);
+  else if(q.has("paid")||q.has("checkout_id")){ openKey(true); if(KEYS_API&&q.get("checkout_id")) autoKey(q.get("checkout_id")); }
   await checkStored();
 })();
 let CUR="USD", DMY=false;
@@ -633,6 +659,7 @@ $("file").onchange=e=>handleFiles(e.target.files);
 $("drop").addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
 $("codeBtn").onclick=()=>openKey(false);
 $("keyX").onclick=()=>$("keyDlg").close();
+$("keyCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText($("keyShow").textContent); $("keyCopy").textContent="Copied ✓"; }catch(_){ getSelection().selectAllChildren($("keyShow")); } };
 $("keyDlg").addEventListener("click",e=>{ if(e.target===$("keyDlg")) $("keyDlg").close(); });
 $("keyForm").onsubmit=async e=>{ e.preventDefault();
   if($("keyGo").dataset.done){ $("keyDlg").close(); location.hash="#check"; return; }
