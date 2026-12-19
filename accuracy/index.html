@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Accurate Is Leakfinder on Scanned Statements? Test Results</title><meta name="description" content="We tested Leakfinder on 140 scanned statements and phone photos: 99.7% of subscriptions found on normal scans, 0 false listings. Method and limits."><link rel="canonical" href="https://getleakfinder.com/accuracy/">
+<meta property="og:title" content="How Accurate Is Leakfinder on Scanned Statements? Test Results"><meta property="og:description" content="We tested Leakfinder on 140 scanned statements and phone photos: 99.7% of subscriptions found on normal scans, 0 false listings. Method and limits."><meta property="og:image" content="https://getleakfinder.com/og.png"><meta property="og:url" content="https://getleakfinder.com/accuracy/"><meta name="twitter:card" content="summary_large_image">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://getleakfinder.com/"}, {"@type": "ListItem", "position": 2, "name": "Accuracy", "item": "https://getleakfinder.com/accuracy/"}]}</script><style>:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#0f1514);--ink:light-dark(#14201f,#eef3f2);--mute:light-dark(#4d5b59,#b3c2bf);--line:light-dark(#e3e0d8,#26332f);--card:light-dark(#fff,#16201e);--band:light-dark(#0e4f4a,#0b3a37);--go:light-dark(#0e6b62,#5fd0c2)}
+*{box-sizing:border-box;min-width:0}body{margin:0;font:18px/1.65 "Public Sans",system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+.top{background:var(--band);padding:16px 20px}.top a{color:#f4faf8;text-decoration:none;font:26px "DM Serif Display",Georgia,serif}
+main{max-width:760px;margin:0 auto;padding:28px 20px 70px}a{color:var(--go)}
+h1,h2{font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.12}h1{font-size:clamp(32px,5vw,46px);margin:10px 0 12px}h2{font-size:28px;margin-top:34px}
+.crumb{font-size:16px;color:var(--mute)}ol.s{padding-left:1.3em}ol.s li{margin:12px 0;padding-left:6px}ol.s li::marker{font:700 20px "Public Sans",sans-serif;color:var(--go)}
+.tip{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--go);border-radius:10px;padding:14px 18px;color:var(--mute)}
+.cta{display:block;margin:34px 0;background:var(--band);border-radius:16px;padding:24px;text-decoration:none;color:#f4faf8}
+.cta b{font:26px "DM Serif Display",Georgia,serif;font-weight:400}.btn{display:inline-block;margin-top:12px;background:#ffd75e;color:#1d1a0b;border-radius:12px;padding:12px 20px;font-weight:700}
+.grid{display:flex;flex-wrap:wrap;gap:10px}.grid a{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 16px;text-decoration:none;color:var(--ink)}
+footer{color:var(--mute);font-size:15px;margin-top:40px}
+table.t{width:100%;border-collapse:collapse;margin:14px 0 6px;font-size:16px}table.t th,table.t td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t th{font-weight:700}table.t td.n,table.t th.n{text-align:right;white-space:nowrap}.big{font:44px/1.1 "DM Serif Display",Georgia,serif;color:var(--go)}
+.stats{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.stats div{flex:1 1 200px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:16px;color:var(--mute)}</style></head>
+<body><div class="top"><a href="/">Leakfinder</a></div><main><div class="crumb"><a href="/">Home</a> › Accuracy</div><h1>How accurate is Leakfinder on scanned statements?</h1>
+<p>Leakfinder reads PDFs, spreadsheets, scans and phone photos of statements entirely in your browser. Scans and photos are the hard part: the text has to be recognized from the picture first (we use Tesseract.js, which runs on your device). So we measured it instead of guessing.</p>
+<div class="stats"><div><span class="big">99.7%</span><br>of subscriptions found on normal scans and phone photos</div><div><span class="big">0</span><br>non-subscriptions listed by mistake</div><div><span class="big">99.8%</span><br>of amounts read exactly right from the image</div></div>
+<h2>How we tested</h2>
+<ul>
+<li><b>Statements with known answers.</b> 20 made-up three-month bank and card statements, each with 6 to 10 subscriptions (monthly, weekly or every two weeks, some with a price rise or a changed description), plus groceries, gas, coffee, paychecks and refunds.</li>
+<li><b>Different looks.</b> Four common layouts (one amount column with a running balance, separate withdrawals and deposits columns, a credit card statement, and dates written as "Aug 03, 2026") in six different fonts.</li>
+<li><b>Seven versions of every statement.</b> A clean scan, a scanned PDF, a 150 dpi scan, an office scanner copy with tilt and speckles, a scanned PDF of that, a phone photo (tilted, at an angle, unevenly lit, blurred, compressed), and a deliberately terrible 100 dpi blurry fax.</li>
+<li><b>The real website.</b> All 140 files were dropped into the live Leakfinder page in a browser, and we compared what it listed against the answers.</li>
+<li><b>A fresh set.</b> We improved the scan reader using other test statements first. These numbers come from a new set it had never seen.</li>
+</ul>
+<h2>Results</h2>
+<table class="t"><tr><th>Type of file</th><th class="n">Subscriptions found</th><th class="n">Yearly total within 5%</th></tr>
+<tr><td>Clean scan</td><td class="n">100%</td><td class="n">20 of 20</td></tr>
+<tr><td>Scanned PDF</td><td class="n">100%</td><td class="n">20 of 20</td></tr>
+<tr><td>Low-resolution scan (150 dpi)</td><td class="n">100%</td><td class="n">20 of 20</td></tr>
+<tr><td>Office scanner (tilt, speckles)</td><td class="n">100%</td><td class="n">20 of 20</td></tr>
+<tr><td>Office scanner, as a PDF</td><td class="n">100%</td><td class="n">20 of 20</td></tr>
+<tr><td>Phone photo</td><td class="n">98.1%</td><td class="n">19 of 20</td></tr>
+<tr><td>Terrible fax (100 dpi, blurred)</td><td class="n">58.4%</td><td class="n">6 of 20</td></tr>
+<tr><td><b>All 140 files</b></td><td class="n"><b>93.8%</b></td><td class="n"><b>125 of 140</b></td></tr></table>
+<p>Across all 140 files, Leakfinder listed nothing that wasn't really a repeating charge, and showed the exact price for 1,009 of the 1,011 subscriptions it found.</p>
+<h2>How often does the scan reader misread a number?</h2>
+<p>On normal scans and photos, 9,266 of 9,282 transaction amounts (99.8%) came out exactly right, and the start of the merchant name was right 97.6% of the time. On the terrible fax, only 80% of amounts were right. When a scan is that hard to read, Leakfinder now says so ("parts of this scan were hard to read, so a few charges may be missing") instead of quietly giving you a short list. It did that for 18 of the 20 fax files.</p>
+<p>A single misread month usually doesn't matter: a subscription only has to show up twice at about the same price, and a charge that doesn't fit the pattern is left out rather than added to your total.</p>
+<h2>What we changed to get here</h2>
+<p>Before these improvements, the same test found 70.7% of subscriptions and listed 19 things that weren't subscriptions. The biggest fixes:</p>
+<ul>
+<li><b>Uneven light in phone photos.</b> The darker side of the page used to be lost. We now even out the lighting before reading.</li>
+<li><b>Tilted pages.</b> Rows used to break in two. We rebuild each row from where the words sit on the page.</li>
+<li><b>Misread signs and decimals.</b> A minus sign read as "=" or a decimal point read as ":" is now repaired, and the running balance decides whether money went in or out.</li>
+<li><b>Changing descriptions.</b> The same company under two descriptions (like "APPLE.COM/BILL CUPERTINO CA" and "APPLE.COM/BILL 866-712-7753") is now treated as one, so price rises show up.</li>
+<li><b>Everyday spending.</b> Groceries, gas and coffee only count if the amount is identical to the cent, so a regular coffee habit isn't mistaken for a subscription (memberships like DashPass still are found).</li>
+</ul>
+<h2>Honest limits</h2>
+<ul>
+<li>These are realistic but made-up statements. Real banks have layouts we haven't tested, logos, stamps and folds. The numbers show how well the reader works, not a promise for every bank.</li>
+<li>Each test covered three months. Yearly renewals need about 13 months of statements to appear at all.</li>
+<li>The PDF or spreadsheet download from your bank's website is always the most reliable option. A scan or photo is the backup.</li>
+</ul>
+<p>Leakfinder getting your bank's format wrong? Tell us the bank and the layout (please don't send the statement) at <a href="https://github.com/Faaz666/leakfinder/issues">our support page</a> and we'll add it to the tests.</p>
+<p class="tip">Tested December 2026 on version 2dca2e5 of the site. Your statement never leaves your device while Leakfinder reads it, scans and photos included.</p><a class="cta" href="/"><b>Not sure what else you're paying for?</b><br>Drop your bank statement (PDF or CSV) into Leakfinder and see every repeating charge and its yearly cost in seconds. Free scan, no bank login, nothing uploaded.<br><span class="btn">Check my statement →</span></a>
+<footer>© 2026 <a href="/">Leakfinder</a>, the private subscription checker. All rights reserved · <a href="/cancel/">All cancel guides</a> · <a href="/guides/">Guides</a> · <a href="/accuracy/">Accuracy</a> · <a href="/privacy.html">Privacy</a> · Updated December 2026. Menus change over time; the official page is always linked.</footer></main></body></html>
