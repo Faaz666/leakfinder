@@ -3,12 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Leakfinder — find the subscriptions draining your bank account</title>
+<title>Find & Cancel Forgotten Subscriptions | Free Private Subscription Checker | Leakfinder</title>
+<link rel="canonical" href="https://getleakfinder.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://getleakfinder.com/">
+<meta property="og:title" content="Find the subscriptions you forgot you're paying for">
+<meta property="og:description" content="Free, private subscription checker. Drop in your bank statement and see every recurring charge in seconds. No bank login, nothing uploaded.">
+<meta property="og:image" content="https://getleakfinder.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f1115">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","name":"Leakfinder","url":"https://getleakfinder.com/","applicationCategory":"FinanceApplication","operatingSystem":"Any (web browser)","description":"Finds recurring charges and forgotten subscriptions in a bank or credit card statement, privately in your browser.","offers":[{"@type":"Offer","price":"0","priceCurrency":"USD","name":"Free scan"},{"@type":"Offer","price":"12","priceCurrency":"USD","name":"Leakfinder Pro (one-time)"}]},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I find all my subscriptions?","acceptedAnswer":{"@type":"Answer","text":"Download your bank or credit card transactions as a CSV file from your bank's website, then drop the file into Leakfinder. It lists every charge that repeats weekly, monthly, quarterly or yearly, with its yearly cost."}},
+{"@type":"Question","name":"Is my bank data uploaded anywhere?","acceptedAnswer":{"@type":"Answer","text":"No. Leakfinder runs entirely inside your web browser. Your statement is never uploaded, and you never give Leakfinder your bank login."}},
+{"@type":"Question","name":"How do I get a CSV file from my bank?","acceptedAnswer":{"@type":"Answer","text":"Sign in to your bank's website, open your checking or credit card account, choose Download or Export transactions, pick a date range of 3 to 12 months, and choose CSV."}}]}
+]}
+</script>
 <meta name="claude:search" content="A private subscription finder: drop in a bank statement CSV and it lists every recurring charge with its yearly cost and a cancel link. Dark, minimal landing page with a scanner, results table and a one-time Pro unlock. Similar to a subscription tracker or money-leak audit.">
-<meta name="description" content="Drop in your bank statement CSV. Leakfinder finds every recurring charge in seconds, privately in your browser. Nothing is uploaded.">
+<meta name="description" content="Free subscription checker: drop in your bank or credit card statement and see every recurring charge and what it costs you a year. No bank login, nothing uploaded. Cancel links included.">
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e8eaf0;--mute:#9aa3b2;--accent:#4ade80;--warn:#f87171;--gold:#fbbf24}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+:root{--bg:#0f1115;--panel:#171a21;--line:#2e3442;--text:#f2f4f8;--mute:#c3cad6;--accent:#4ade80;--warn:#f87171;--gold:#fbbf24}
+*{box-sizing:border-box}body{margin:0;font:18px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+button,a{min-height:44px}button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:24px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;counter-increment:s}
+.steps li::before{content:"Step " counter(s);display:block;color:var(--accent);font-weight:700;font-size:15px}
+.guides{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.guides a{display:inline-flex;align-items:center;padding:6px 12px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-size:16px}
 main{max-width:920px;margin:0 auto;padding:32px 20px 80px}
 h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:8px 0 12px;letter-spacing:-.02em}
 h1 em{font-style:normal;color:var(--accent)}
@@ -25,11 +47,11 @@ button.primary{background:var(--accent);color:#06200f;border:0;font-weight:600}
 .stat b{display:block;font-size:28px}.stat span{color:var(--mute);font-size:14px}
 .stat.big b{color:var(--warn)}
 table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:12px;overflow:hidden}
-th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}
-th{color:var(--mute);font-weight:500;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:17px}
+th{color:var(--mute);font-weight:500;font-size:14px;text-transform:uppercase;letter-spacing:.04em}
 td.num{text-align:right;font-variant-numeric:tabular-nums}
 tr.locked td{filter:blur(5px);user-select:none}
-.tag{font-size:12px;padding:1px 8px;border-radius:99px;background:#2a2f3b;color:var(--mute)}
+.tag{font-size:14px;padding:1px 8px;border-radius:99px;background:#2a2f3b;color:var(--mute)}
 .paywall{margin-top:16px;background:linear-gradient(135deg,#1d2a20,#171a21);border:1px solid #2f5f3f;border-radius:14px;padding:22px;text-align:center}
 .paywall h3{margin:0 0 6px}.paywall p{color:var(--mute);margin:0 0 14px}
 .price{font-size:32px;font-weight:700}.price s{color:var(--mute);font-size:18px;font-weight:400}
@@ -37,8 +59,8 @@ a{color:var(--accent)}
 .hidden{display:none}
 .faq{margin-top:48px;color:var(--mute)}.faq b{color:var(--text)}
 input{font:inherit;background:#0c0e12;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:240px}
-.cancel{font-size:13px}
-footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
+.cancel{font-size:16px}
+footer{color:var(--mute);font-size:15px;margin-top:40px;text-align:center}
 </style>
 </head>
 <body>
@@ -46,6 +68,11 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
   <span class="badge">🔒 100% private: your file never leaves this browser tab</span>
   <h1>You're probably paying for <em>subscriptions you forgot about.</em></h1>
   <p class="sub">Drop in a bank or card statement (CSV). In 3 seconds Leakfinder lists every recurring charge, what it costs you per year, and how to cancel it.</p>
+  <ol class="steps">
+    <li>Sign in to your bank's website and download your transactions as a CSV file (3 to 12 months).</li>
+    <li>Drop that file into the box below. No bank password, no account, nothing uploaded.</li>
+    <li>See every repeating charge and what it costs you a year, with a link to cancel each one.</li>
+  </ol>
 
   <div class="drop" id="drop">
     <b>Drop your statement CSV here</b> or click to choose a file<br>
@@ -83,6 +110,11 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
     </div>
   </section>
 
+  <section class="faq">
+    <h2 style="color:var(--text);font-size:24px">Step-by-step cancel guides</h2>
+    <p>Plain-English steps for cancelling popular subscriptions, plus how to download a statement from your bank.</p>
+    <div class="guides" id="guides"><a href="cancel/netflix/">Cancel Netflix</a><a href="cancel/hulu/">Cancel Hulu</a><a href="cancel/disney-plus/">Cancel Disney+</a><a href="cancel/max/">Cancel Max</a><a href="cancel/peacock/">Cancel Peacock</a><a href="cancel/paramount-plus/">Cancel Paramount+</a><a href="cancel/spotify/">Cancel Spotify</a><a href="cancel/youtube-premium/">Cancel YouTube Premium</a><a href="cancel/amazon-prime/">Cancel Amazon Prime</a><a href="cancel/kindle-unlimited/">Cancel Kindle Unlimited</a><a href="cancel/audible/">Cancel Audible</a><a href="cancel/apple/">Cancel Apple subscriptions</a><a href="cancel/">All guides →</a></div>
+  </section>
   <div class="faq">
     <p><b>Is my data uploaded?</b> No. Everything runs in JavaScript inside this page. You can turn off Wi-Fi after the page loads and it still works.</p>
     <p><b>How do I get a CSV?</b> In your bank's website or app, open your account, choose "Download transactions" or "Export", and pick CSV. Use the last 3 to 12 months.</p>
@@ -124,7 +156,9 @@ const CANCEL = {
   peloton:"https://members.onepeloton.com/preferences/subscriptions", uber:"https://www.uber.com/us/en/u/uber-one/",
   doordash:"https://www.doordash.com/consumer/membership/", icloud:"https://support.apple.com/en-us/118428",
   grammarly:"https://account.grammarly.com/subscription", notion:"https://www.notion.so/my-account",
-  planet:"https://www.planetfitness.com/my-account", gym:null
+  planet:"https://www.planetfitness.com/my-account", gym:null,
+  sirius:"cancel/siriusxm/", norton:"cancel/norton/", mcafee:"cancel/mcafee/", walmart:"cancel/walmart-plus/",
+  ancestry:"cancel/ancestry/", kindle:"cancel/kindle-unlimited/"
 };
 
 function parseAmount(s){
