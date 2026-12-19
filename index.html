@@ -321,7 +321,7 @@ function detect(rows){
     // subscriptions charge (nearly) the same amount; drop merchants where most visits vary
     const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)];
     const L=list.filter(r=>Math.abs(r.amt-med)<=Math.max(.5,med*.08));
-    if(L.length<2||L.length<list.length*.6) continue;
+    if(L.length<2||L.length<list.length*.8) continue; // most charges must match: stops groceries and gas from slipping in
     const gaps=[]; for(let i=1;i<L.length;i++) gaps.push((L[i].date-L[i-1].date)/864e5);
     const gap=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
     let freq=null,perYear=0;
