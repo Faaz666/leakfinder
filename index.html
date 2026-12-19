@@ -320,7 +320,7 @@ function normalize(desc){
 // Free-text lines (PDF statements): "11/15 NETFLIX.COM 866-579 15.49 1,204.33" or "Nov 15 Netflix.com $15.49"
 const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
 const LINE_DATE=/^\s*(?:(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?|([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?|(\d{1,2})[-\/ ]([A-Za-z]{3})[a-z]*[-\/ ](\d{2,4}))\s+/;
-const MONEY=/\(?-?\$?\d{1,3}(?:,\d{3})*\.\d{2}\)?-?/g;
+const MONEY=/\(?[-−]?\$?\d{1,3}(?:,\d{3})*\.\d{2}\)?-?/g;
 function parseFree(line,docYear){
   const m=line.match(LINE_DATE); if(!m) return null;
   let mo,d,y;
@@ -330,11 +330,11 @@ function parseFree(line,docYear){
   if(mo>11||d>31) return null;
   const rest=line.slice(m[0].length).replace(/^\s*(?:\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\s+)/,""); // skip a posting-date column
   const amts=[...rest.matchAll(MONEY)]; if(!amts.length) return null;
-  const a=amts[0], desc=rest.slice(0,a.index).trim();
+  const a=amts[0], desc=rest.slice(0,a.index).trim().replace(/^[A-Z]{1,4}\d{3,}\s+/,"").replace(/\s*(Rs\.?|PKR|INR|USD|GBP|EUR)$/i,""); // drop a "Ref #" column like TX1021, and a currency word before the amount
   if(!/[a-z]{2}/i.test(desc)) return null;
   let date=new Date(y??docYear,mo,d);
   if(!y && date-Date.now()>31*864e5) date=new Date(docYear-1,mo,d);
-  return {date,amt:Math.abs(parseAmount(a[0])),desc};
+  return {date,amt:Math.abs(parseAmount(a[0])),desc,sign:/^\(|^-|-$|^−/.test(a[0].trim())?"-":""};
 }
 function parseRows(text){
   const rows=[], yrs=(text.match(/\b20\d{2}\b/g)||[]).map(Number).filter(v=>v<=new Date().getFullYear()+1);
@@ -376,7 +376,12 @@ function detect(rows){
     if(L.length<2||L.length<list.length*.8){ // most charges must match: stops groceries and gas from slipping in
       L=list.filter(near(list[list.length-1].amt)); // ...or the current price, counted from when it started (price went up)
       const since=L.length?list.filter(r=>r.date>=L[0].date).length:0;
-      if(L.length<3||L.length<since*.8) continue;
+      if(L.length<3||L.length<since*.8){
+        const k=list.findIndex(r=>!near(list[0].amt)(r)), old=list.slice(0,k), neu=k>0?list.slice(k):[];
+        const step=neu.length?Math.abs(neu[0].amt-old[0].amt)/old[0].amt:1;
+        if(!(k>0&&list.length>=3&&neu.every(near(neu[0].amt))&&step<=.35)) continue;
+        L=list; L[L.length-1]=neu[neu.length-1]; // one price rise: keep the whole run, show today's price
+      }
     }
     const gaps=[]; for(let i=1;i<L.length;i++) gaps.push((L[i].date-L[i-1].date)/864e5);
     const gap=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
@@ -400,8 +405,15 @@ function detect(rows){
 }
 const money=n=>n.toLocaleString("en-US",{style:"currency",currency:CUR,maximumFractionDigits:n>=1000?0:2});
 function setLocale(text){
-  const c=(text.match(/\b(USD|PKR|INR|GBP|EUR|CAD|AUD|AED|SAR|NZD|ZAR|BDT)\b/)||[])[1]||(/£/.test(text)?"GBP":/€/.test(text)?"EUR":/₹/.test(text)?"INR":/\bRs\.?\s?\d/.test(text)?"PKR":"USD");
-  CUR=c; DMY=!["USD"].includes(c); $("cur").value=c; // detected; the dropdown can change it
+  // the currency mentioned most wins: one "9.50 EUR" foreign-spend note mustn't turn a dollar statement into euros
+  const n=re=>(text.match(re)||[]).length, score={
+    USD:n(/\bUSD\b/g)+n(/(^|[^A-Z])\$\s?\d/g)+n(/\(\$\)/g), PKR:n(/\bPKR\b/g)+n(/\bRs\.?\s?\d/g)+n(/rupee/gi), INR:n(/\bINR\b/g)+n(/₹/g),
+    GBP:n(/\bGBP\b/g)+n(/£/g), EUR:n(/\bEUR\b/g)+n(/€/g)};
+  ["CAD","AUD","AED","SAR","NZD","ZAR","BDT"].forEach(k=>score[k]=n(new RegExp("\\b"+k+"\\b","g")));
+  const c=Object.entries(score).sort((a,b)=>b[1]-a[1])[0]; CUR=c[1]>0?c[0]:"USD"; $("cur").value=CUR; // the dropdown can change it
+  // date order from the dates themselves: 12/25 can only be month-first, 25/12 only day-first
+  let md=0,dm=0; for(const m of text.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-]\d{2,4})?\b/g)){ if(+m[1]>12&&+m[2]<=12) dm++; else if(+m[2]>12&&+m[1]<=12) md++; }
+  DMY = dm>md ? true : md>dm ? false : CUR!=="USD";
 
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -480,7 +492,7 @@ const DATE_CELL=/^\s*(\d{1,2}[-\/ ][A-Za-z]{3,9}\.?,?[-\/ ]+\d{2,4}|\d{1,2}[-\/.
 const MONEY_CELL=/^\s*[+-]?\s?\(?-?\s?(?:Rs\.?|PKR|[$£€₹])?\s?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?\s*(?:CR|DR|-)?\s*$/i;
 const signOf=s=>/^\s*\+/.test(s)||/CR\s*$/i.test(s)?"+":/^\s*-|^\s*\(|-\s*$|DR\s*$/i.test(s)?"-":"";
 let TBL={heads:null,bal:null}; // column headings and running balance carry over to the next page
-const INCOME=/\b(direct dep(osit)?|payroll|salary|salaries|wages|deposit|refund|reversal|cash ?back|interest (paid|earned|credit)|profit -|tax refund|incoming transfer)\b/i;
+const INCOME=/\b(direct dep(osit)?|payroll|salary|salaries|wages|deposit|refund|reversal|cash ?back|interest (paid|earned|credit)|profit -|tax refund|incoming transfer|payment\s*-?\s*thank you|autopay (payment|pymt)|return credit|statement credit|merchandise return)\b/i;
 function tableRows(items){
   const it=items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width||0})); it.forEach(i=>i.cx=i.x+i.w/2);
   const dates=it.filter(i=>DATE_CELL.test(i.s)&&parseDate(i.s)); if(dates.length<2) return [];
