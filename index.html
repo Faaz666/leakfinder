@@ -164,6 +164,8 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
     </details>
 
     <div id="results" class="hidden">
+      <label class="cur" style="display:flex;align-items:center;gap:.5rem;justify-content:flex-end;margin:0 0 .8rem;font-size:.9em">Currency
+        <select id="cur" style="font:inherit;padding:.35rem .5rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit"><option value="USD">US dollar ($)</option><option value="PKR">Pakistani rupee (Rs)</option><option value="INR">Indian rupee (₹)</option><option value="GBP">British pound (£)</option><option value="EUR">Euro (€)</option><option value="CAD">Canadian dollar</option><option value="AUD">Australian dollar</option><option value="NZD">New Zealand dollar</option><option value="AED">UAE dirham</option><option value="SAR">Saudi riyal</option><option value="BDT">Bangladeshi taka</option><option value="ZAR">South African rand</option></select></label>
       <div class="stats">
         <div class="stat big"><b id="sYear">$0</b><span>repeating charges per year</span></div>
         <div class="stat"><b id="sMonth">$0</b><span>per month</span></div>
@@ -398,8 +400,9 @@ function detect(rows){
 }
 const money=n=>n.toLocaleString("en-US",{style:"currency",currency:CUR,maximumFractionDigits:n>=1000?0:2});
 function setLocale(text){
-  const c=(text.match(/\b(USD|PKR|INR|GBP|EUR|CAD|AUD|AED|SAR|NZD|ZAR|BDT)\b/)||[])[1]||(/£/.test(text)?"GBP":/€/.test(text)?"EUR":"USD");
-  CUR=c; DMY=!["USD"].includes(c);
+  const c=(text.match(/\b(USD|PKR|INR|GBP|EUR|CAD|AUD|AED|SAR|NZD|ZAR|BDT)\b/)||[])[1]||(/£/.test(text)?"GBP":/€/.test(text)?"EUR":/₹/.test(text)?"INR":/\bRs\.?\s?\d/.test(text)?"PKR":"USD");
+  CUR=c; DMY=!["USD"].includes(c); $("cur").value=c; // detected; the dropdown can change it
+
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -536,6 +539,7 @@ $("file").onchange=e=>handleFiles(e.target.files);
 $("drop").addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
 $("codeBtn").onclick=async()=>{const c=prompt("Paste your Leakfinder Pro license key (from your Creem receipt email)"); if(!c) return;
   const r=await unlock(c); if(r==="ok"){ $("status").textContent="Pro unlocked on this device."; } else if(r) alert(r);};
+$("cur").onchange=e=>{CUR=e.target.value; if(found.length||spent.length) render();};
 $("scan").onclick=()=>scanText($("raw").value);
 $("sample").onclick=()=>{
   const m=["NETFLIX.COM 866-579",15.49,"SIRIUSXM RADIO",17.99,"NORTON *ANTIVIRUS",9.99,"PLANET FITNESS #0421",24.99,"AUDIBLE*US2K3",14.95,"APPLE.COM/BILL ICLOUD",2.99,"AMAZON PRIME*MEMBERSHIP",14.99,"PELOTON MEMBERSHIP",44.00,"ANCESTRY.COM",24.99,"PARAMOUNT+ 888",11.99];
