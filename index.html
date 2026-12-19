@@ -409,11 +409,12 @@ function normalize(desc){
   return desc.toLowerCase()
     .replace(/(pos|debit|credit|card|purchase|recurring|payment|ach|visa|mastercard|paypal \*|sq \*|tst\*|sp \*)/g," ")
     .replace(/[#*]/g," ").replace(/\S*\d\S*/g," ").replace(/\b(com|www|inc|llc|ltd|us|usa|ca|ny|uk|to|from|funds?|transfers?|bank|raast|a\/c|acc|dt|eft|ibft|rec|symmetry|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/g," ")
-    .replace(/[^a-z& ]/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,3).join(" ");
+    .replace(/[^a-z& ]/g," ").replace(/\s+/g," ").trim().replace(/^msft\b/,"microsoft").replace(/^amzn\b/,"amazon")
+    .split(" ").slice(0,2).join(" "); // two words: "APPLE.COM/BILL CUPERTINO CA" and "APPLE.COM/BILL 866-712-7753" are the same merchant
 }
 // Free-text lines (PDF statements): "11/15 NETFLIX.COM 866-579 15.49 1,204.33" or "Nov 15 Netflix.com $15.49"
 const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
-const LINE_DATE=/^\s*(?:(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?|([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?|(\d{1,2})[-\/ ]([A-Za-z]{3})[a-z]*[-\/ ](\d{2,4}))\s+/;
+const LINE_DATE=/^\s*(?:(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?|([A-Za-z]{3})[a-z]*\.?\s*(\d{1,2})(?:,?\s+(\d{4}))?|(\d{1,2})[-\/ ]([A-Za-z]{3})[a-z]*[-\/ ](\d{2,4}))\s+/;
 const MONEY=/\(?[-−]?\$?\d{1,3}(?:,\d{3})*\.\d{2}\)?-?/g;
 function parseFree(line,docYear){
   const m=line.match(LINE_DATE); if(!m) return null;
@@ -422,12 +423,12 @@ function parseFree(line,docYear){
   else if(m[7]){ if(!(m[8].toLowerCase() in MON)) return null; d=+m[7];mo=MON[m[8].toLowerCase()];y=+m[9]<100?+m[9]+2000:+m[9] }
   else{ if(!(m[4].toLowerCase() in MON)) return null; mo=MON[m[4].toLowerCase()];d=+m[5];y=m[6]?+m[6]:null }
   if(mo>11||d>31) return null;
-  const rest=line.slice(m[0].length).replace(/^\s*(?:\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\s+)/,""); // skip a posting-date column
+  const rest=line.slice(m[0].length).replace(/^\s*(?:\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{1,2})\s+/i,""); // skip a posting-date column
   const amts=[...rest.matchAll(MONEY)]; if(!amts.length) return null;
   const a=amts[0], desc=rest.slice(0,a.index).trim().replace(/^[A-Z]{1,4}\d{3,}\s+/,"").replace(/\s*(Rs\.?|PKR|INR|USD|GBP|EUR)$/i,""); // drop a "Ref #" column like TX1021, and a currency word before the amount
   if(!/[a-z]{2}/i.test(desc)) return null;
   let date=new Date(y??2000,mo,d); if(!y) date.noYear=true;
-  return {date,amt:Math.abs(parseAmount(a[0])),desc,sign:/^\(|^-|-$|^−/.test(a[0].trim())?"-":""};
+  return {date,amt:Math.abs(parseAmount(a[0])),desc,sign:/^\(|^-|-$|^−/.test(a[0].trim())?"-":"",bal:amts.length>=2?parseAmount(amts[amts.length-1][0]):null};
 }
 function parseRows(text){
   const rows=[], yrs=(text.match(/\b20\d{2}\b/g)||[]).map(Number).filter(v=>v<=new Date().getFullYear()+1);
@@ -447,42 +448,58 @@ function parseRows(text){
     if(!r) r=parseFree(line,docYear);
     if(r&&r.amt>0) rows.push({...r,credit:r.sign!=="-"&&INCOME.test(r.desc),key:normalize(r.desc)});
   }
+  // Running balance: if it went down by the amount, that row is money out; up means money in. Settles direction even when a scan lost the minus sign.
+  // Checked both ways round, for oldest-first and newest-first statements.
+  const dir=(r,inflow)=>{ r.sign=undefined; r.credit=inflow; };
+  for(let i=1;i<rows.length;i++){ const p=rows[i-1], r=rows[i]; if(p.bal==null||r.bal==null||isNaN(p.bal)||isNaN(r.bal)) continue;
+    if(Math.abs(p.bal-r.amt-r.bal)<.02) dir(r,false); else if(Math.abs(p.bal+r.amt-r.bal)<.02) dir(r,true);
+    else if(Math.abs(r.bal-p.amt-p.bal)<.02) dir(p,false); else if(Math.abs(r.bal+p.amt-p.bal)<.02) dir(p,true); }
   fixYears(rows,text); return rows;
 }
 // One signed amount column: "+" means money in. Without any "+", the sign seen on most rows is spending.
 function direction(rows){
   const sg=rows.filter(r=>r.sign!==undefined); if(!sg.length) return;
   const plus=sg.some(r=>r.sign==="+"), neg=sg.filter(r=>r.sign==="-").length, un=sg.filter(r=>r.sign==="").length;
-  sg.forEach(r=>{ if(plus) r.credit=r.sign==="+"; else if(neg&&un) r.credit=(neg>=un)?r.sign==="":r.sign==="-"; });
+  sg.forEach(r=>{ if(plus) r.credit=r.sign==="+"; else if(neg&&un) r.credit=(neg>=un)?r.sign==="":r.sign==="-";
+    if(!r.credit&&r.sign!=="-"&&INCOME.test(r.desc)) r.credit=true; });
 }
 // "PAYPAL *PATREON MEMBERSHIP" -> "PATREON MEMBERSHIP", "HULU 877-824-4858 CA #9012" -> "HULU": a clean name to search for
 const merchant=n=>n.replace(/\b(paypal|sq|tst|sp|pos|purchase|ach|debit|recurring|card ending|card)\b\s*\*?/gi," ").replace(/[#*]/g," ").replace(/\S*\d\S*/g," ")
   .replace(/\.com\b/gi,"").replace(/\b(inc|llc|ltd|us|usa)\b/gi," ").replace(/[^\w&+'-]+/g," ").replace(/(^| )-+(?= |$)/g," ").replace(/\s+/g," ").trim().split(" ").filter((w,i)=>!i||!/^(?!TV$)[A-Z]{2}$/.test(w)).slice(0,2).join(" ")||n; // drop state codes like CA, NY
+const EVERYDAY=/\b(safeway|kroger|publix|albertsons|aldi|walmart|target|costco|sams|trader|whole foods|wegmans|heb|meijer|food lion|giant|shell|chevron|exxon|exxonmobil|mobil|bp|speedway|wawa|sunoco|circle k|marathon|valero|starbucks|dunkin|mcdonald|mcdonalds|panera|chipotle|subway|taco|wendys|burger|chick|cvs|walgreens|rite aid|home depot|lowes|uber|lyft|doordash|grubhub|instacart)\b/i;
 const NOT_SUB=/\b(atm|cash withdrawal|cash wdl|cash advance|withdrawal #|balance (carried|brought) forward)\b/i;
 function detect(rows){
   const g={}; rows.forEach(r=>{ if(r.key&&!NOT_SUB.test(r.desc)) (g[r.key]=g[r.key]||[]).push(r) });
-  const res=[];
-  for(const [key,all] of Object.entries(g)){
+  const res=[], done=new Set();
+  const groups=Object.entries(g);
+  // the same company under two descriptions ("VERIZON WIRELESS PAYMENTS" / "VERIZON WRLS P1234-01", or a stray OCR space): retry what's left by first word
+  const run=(list0)=>{ const n=res.length; tryGroup(list0); return res.length>n; };
+  function tryGroup([key,all]){
     // same charge can appear twice when overlapping statements are dropped in
     const seen=new Set(), list=all.filter(r=>{const k=+r.date+"|"+r.amt; if(seen.has(k)) return false; seen.add(k); return true});
-    if(list.length<2) continue;
+    if(list.length<2) return;
     list.sort((a,b)=>a.date-b.date);
     // a payment plan ("3 OF 4") that has made its last payment is over
-    const plan=list[list.length-1].desc.match(/\b(\d{1,2}) ?(?:of|\/) ?(\d{1,2})\b/i); if(plan&&+plan[1]>=+plan[2]&&+plan[2]>1) continue;
-    const r=judge(key,list); if(r){res.push(r);continue}
+    const plan=list[list.length-1].desc.match(/\b(\d{1,2}) ?(?:of|\/) ?(\d{1,2})\b/i); if(plan&&+plan[1]>=+plan[2]&&+plan[2]>1) return;
+    const r=judge(key,list); if(r){res.push(r);return}
     // one merchant, several plans (Apple: $0.99 iCloud, $10.99 Music, $16.99 TV+): test each exact price on its own
     const tiers={}; list.forEach(x=>(tiers[x.amt.toFixed(2)]=tiers[x.amt.toFixed(2)]||[]).push(x));
     const ts=Object.values(tiers).filter(t=>t.length>=3);
     // only when the fixed prices explain nearly every charge; a friend you send varying amounts to is not a set of plans
-    if(!ts.length||ts.reduce((n,t)=>n+t.length,0)<list.length*.8) continue;
+    if(!ts.length||ts.reduce((n,t)=>n+t.length,0)<list.length*.8) return;
     ts.forEach(t=>{const r=judge(key,t); if(r) res.push(r)});
   }
+  for(const e of groups) if(run(e)) done.add(e[0]);
+  const byWord={}; for(const [k,l] of groups) if(!done.has(k)){ const w=k.split(" ")[0]; if(w.length>=4) (byWord[w]=byWord[w]||[]).push([k,l]); }
+  for(const [w,ks] of Object.entries(byWord)) if(ks.length>1) tryGroup([w,ks.flatMap(x=>x[1])]);
   return res.sort((a,b)=>b.year-a.year);
 }
 function judge(key,list){
   {
     // subscriptions charge (nearly) the same amount; drop merchants where most visits vary
-    const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)], near=v=>r=>Math.abs(r.amt-v)<=Math.max(.5,v*.08);
+    // groceries, fuel, coffee, food delivery: only a charge identical to the cent is a membership (DashPass, Uber One, Walmart+), not a habit
+    const tol=EVERYDAY.test(key)?.005:null;
+    const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)], near=v=>r=>Math.abs(r.amt-v)<=(tol??Math.max(.5,v*.08));
     let L=list.filter(near(med));
     if(L.length<2||L.length<list.length*.8){ // most charges must match: stops groceries and gas from slipping in
       L=list.filter(near(list[list.length-1].amt)); // ...or the current price, counted from when it started (price went up)
@@ -566,7 +583,7 @@ function loadPdf(){
     s.onerror=()=>{pdfLib=null;fail(new Error("Couldn't load the PDF reader. Check your connection and try again."))};document.head.appendChild(s)});
 }
 // OCR for scanned PDFs and photos: Tesseract.js runs inside the browser; nothing is uploaded
-let ocrWorker=null;
+let ocrWorker=null, OCRQ={n:0,low:0}; // words read, and how many Tesseract was unsure of
 function loadOcr(){
   if(ocrWorker) return ocrWorker;
   return ocrWorker=new Promise((ok,fail)=>{const s=document.createElement("script");s.src=TESS+"tesseract.min.js";
@@ -575,8 +592,40 @@ function loadOcr(){
 }
 async function ocr(img){
   $("status").textContent="Getting the scan reader ready (first time takes a few seconds)…";
-  const w=await loadOcr(); const {data}=await w.recognize(img); return data.text;
+  const w=await loadOcr(); const {data}=await w.recognize(await sharpen(img));
+  const W=data.words||[]; OCRQ.n+=W.length; OCRQ.low+=W.filter(x=>x.confidence<70).length; return ocrToText(data);
 }
+// Tesseract reads best when letters are ~30px tall: enlarge small photos and faxes (a letter page about 2400px wide)
+// and even out the lighting: phone photos are darker on one side, which makes Tesseract lose that side's text
+async function sharpen(img){
+  const bm=img instanceof HTMLCanvasElement?img:await createImageBitmap(img), w=bm.width, h=bm.height;
+  const k=w<1900?Math.min(3,2400/w):w>3600?3000/w:1;
+  const c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k);
+  const x=c.getContext("2d",{willReadFrequently:true}); x.imageSmoothingQuality="high"; x.drawImage(bm,0,0,c.width,c.height);
+  const W=c.width,H=c.height, s=document.createElement("canvas"); s.width=Math.max(1,W>>5); s.height=Math.max(1,H>>5);
+  const sx=s.getContext("2d"); sx.imageSmoothingQuality="high"; sx.drawImage(c,0,0,s.width,s.height);
+  const g=document.createElement("canvas"); g.width=W; g.height=H; const gx=g.getContext("2d",{willReadFrequently:true}); gx.imageSmoothingQuality="high"; gx.drawImage(s,0,0,W,H);
+  const im=x.getImageData(0,0,W,H), d=im.data, bg=gx.getImageData(0,0,W,H).data; // background = the page blurred to 1/32 size
+  for(let i=0;i<d.length;i+=4){ const v=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)*255/Math.max(1,bg[i]*.3+bg[i+1]*.59+bg[i+2]*.11); d[i]=d[i+1]=d[i+2]=v>255?255:v; }
+  x.putImageData(im,0,0); return c;
+}
+const med=a=>{const s=[...a].sort((p,q)=>p-q); return s.length?s[s.length>>1]:0};
+// On a tilted photo Tesseract can split one statement row into two lines (date + name, then amounts).
+// Rebuild rows from word positions, straightening the tilt (it can differ between top and bottom of the page).
+function ocrToText(data){
+  const W=(data.words||[]).filter(w=>w.text&&w.text.trim()); if(W.length<5) return fixOcr(data.text||"");
+  const P=(data.lines||[]).filter(l=>l.baseline&&l.baseline.x1-l.baseline.x0>80).map(l=>({y:(l.baseline.y0+l.baseline.y1)/2,s:(l.baseline.y1-l.baseline.y0)/(l.baseline.x1-l.baseline.x0)}));
+  const ms=med(P.map(p=>p.s)), Q=P.filter(p=>Math.abs(p.s-ms)<.03); let a=ms,b=0;
+  if(Q.length>=4){ const my=Q.reduce((t,p)=>t+p.y,0)/Q.length, mz=Q.reduce((t,p)=>t+p.s,0)/Q.length, vy=Q.reduce((t,p)=>t+(p.y-my)**2,0);
+    if(vy>0){ b=Q.reduce((t,p)=>t+(p.y-my)*(p.s-mz),0)/vy; a=mz-b*my; } }
+  const h=med(W.map(w=>w.bbox.y1-w.bbox.y0))||20;
+  const it=W.map(w=>{const cx=(w.bbox.x0+w.bbox.x1)/2, cy=(w.bbox.y0+w.bbox.y1)/2; return {w,y:cy-(a+b*cy)*cx}}).sort((p,q)=>p.y-q.y);
+  const rows=[]; for(const t of it){ const r=rows[rows.length-1]; if(r&&Math.abs(t.y-r.y)<=h*.55){ r.ws.push(t.w); r.y=(r.y*(r.ws.length-1)+t.y)/r.ws.length } else rows.push({y:t.y,ws:[t.w]}) }
+  return fixOcr(rows.map(r=>r.ws.sort((p,q)=>p.bbox.x0-q.bbox.x0).reduce((s,w,i,ws)=>s+(i?(w.bbox.x0-ws[i-1].bbox.x1>h*1.2?"  ":" "):"")+w.text,"")).join("\n"));
+}
+// Common scan misreads: a minus sign read as = ~ « or a dash, a decimal point read as : ; or ..  ("=42:18" -> "-42.18"), "Julo8" -> "Jul 08"
+const fixOcr=t=>t.split("\n").map(l=>l.replace(/^(\W?)([A-Za-z]{3})[oO](\d)\b/,"$1$2 0$3").replace(/^[oO](\d)/,"0$1")
+  .replace(/(^|\s)[=~«»—–_]+\s?(?=\$?\d)/g,"$1-").replace(/(\d)(?::|;|\.\.|,\.|\.,)(\d{2})(?![\d:])/g,"$1.$2")).join("\n");
 async function pdfText(file){
   const lib=await loadPdf(); const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise; const out=[], tbl=[], all=[]; TBL={heads:null,bal:null};
   const first=await doc.getPage(1); setLocale((await first.getTextContent()).items.map(i=>i.str).join(" "));
@@ -584,7 +633,7 @@ async function pdfText(file){
     const page=await doc.getPage(p);
     const items=(await page.getTextContent()).items.filter(i=>i.str.trim()); all.push(items.map(i=>i.str).join(" "));
     if(items.map(i=>i.str).join("").length<40){ // no text layer: a scanned page
-      const vp=page.getViewport({scale:2.5}), c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height;
+      const vp=page.getViewport({scale:Math.min(4,Math.max(2,2500/page.getViewport({scale:1}).width))}), c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height;
       await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
       $("status").textContent=`Page ${p} of ${doc.numPages} is scanned. Reading it…`;
       out.push(await ocr(c)); continue;
@@ -654,7 +703,7 @@ function tableRows(items){
 }
 async function handleFiles(files){
   files=[...files]; if(!files.length) return;
-  $("status").textContent=`Reading ${files.length>1?files.length+" files":files[0].name}…`;
+  $("status").textContent=`Reading ${files.length>1?files.length+" files":files[0].name}…`; OCRQ={n:0,low:0};
   try{
     let text="", rows=[];
     for(const f of files){
@@ -665,7 +714,8 @@ async function handleFiles(files){
     rows.push(...parseRows(text));
     if(!rows.length){$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
     direction(rows); const out=rows.filter(r=>!r.credit);
-    spent=out; found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`; render();
+    spent=out; found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`
+      +(OCRQ.n>50&&OCRQ.low/OCRQ.n>.06?" Parts of this scan were hard to read, so a few charges may be missing. A sharper photo, or the PDF from your bank's website, gives the most complete list.":""); render();
   }catch(e){ $("status").textContent=e.message||"Something went wrong reading that file." }
 }
 function scanText(t){setLocale(t); const rows=parseRows(t); direction(rows); spent=rows.filter(r=>!r.credit); found=detect(spent); $("status").textContent=`Read ${rows.length} transactions${spent.length<rows.length?` (${spent.length} money out, deposits ignored)`:""}.`; render()}
