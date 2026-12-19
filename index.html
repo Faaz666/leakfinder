@@ -269,7 +269,7 @@ function parseAmount(s){
 function parseDate(s){
   s=String(s).trim().replace(/"/g,"");
   let m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if(m) return new Date(+m[1],m[2]-1,+m[3]);
-  m=s.match(/^(\d{1,2})[-/. ]([A-Za-z]{3})[a-z]*\.?[-/. ](\d{2,4})/); // 24-Aug-2026
+  m=s.match(/^(\d{1,2})[-/. ]([A-Za-z]{3})[a-z]*\.?,?[-/. ]+(\d{2,4})/); // 24-Aug-2026, 4 Aug, 2023
   if(m&&m[2].toLowerCase() in MON){let y=+m[3]; if(y<100) y+=2000; return new Date(y,MON[m[2].toLowerCase()],+m[1])}
   m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
   if(m){let y=+m[3]; if(y<100) y+=2000; let a=+m[1],b=+m[2]; // US m/d unless impossible; d/m outside the US
@@ -313,18 +313,24 @@ function parseRows(text){
     if(!line.trim()) continue;
     const cells=splitCSV(line); let r=null;
     if(cells.length>=3){
-      let date=null,amt=NaN,desc="";
+      let date=null,amt=NaN,desc="",sign;
       for(const c of cells){
         if(!date){const d=parseDate(c); if(d&&/\d/.test(c)&&c.length<=24&&/[-/.]/.test(c)){date=d;continue}}
-        if(isNaN(amt)&&/^[\s($€£-]*[\d,]+\.\d{2}[)\s-]*$/.test(c)){amt=parseAmount(c);continue}
+        if(isNaN(amt)&&/^[\s($€£+-]*[\d,]+\.\d{2}[)\s-]*$/.test(c)){amt=parseAmount(c);sign=/^\s*\+/.test(c)?"+":amt<0?"-":"";continue}
         if(c.length>desc.length&&/[a-z]/i.test(c)) desc=c;
       }
-      if(date&&!isNaN(amt)&&desc) r={date,amt:Math.abs(amt),desc};
+      if(date&&!isNaN(amt)&&desc) r={date,amt:Math.abs(amt),desc,sign};
     }
     if(!r) r=parseFree(line,docYear);
     if(r&&r.amt>0) rows.push({...r,key:normalize(r.desc)});
   }
   return rows;
+}
+// One signed amount column: "+" means money in. Without any "+", the sign seen on most rows is spending.
+function direction(rows){
+  const sg=rows.filter(r=>r.sign!==undefined); if(!sg.length) return;
+  const plus=sg.some(r=>r.sign==="+"), neg=sg.filter(r=>r.sign==="-").length, un=sg.filter(r=>r.sign==="").length;
+  sg.forEach(r=>{ if(plus) r.credit=r.sign==="+"; else if(neg&&un) r.credit=(neg>=un)?r.sign==="":r.sign==="-"; });
 }
 function detect(rows){
   const g={}; rows.forEach(r=>{ if(r.key) (g[r.key]=g[r.key]||[]).push(r) });
@@ -335,9 +341,13 @@ function detect(rows){
     if(list.length<2) continue;
     list.sort((a,b)=>a.date-b.date);
     // subscriptions charge (nearly) the same amount; drop merchants where most visits vary
-    const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)];
-    const L=list.filter(r=>Math.abs(r.amt-med)<=Math.max(.5,med*.08));
-    if(L.length<2||L.length<list.length*.8) continue; // most charges must match: stops groceries and gas from slipping in
+    const amts=list.map(r=>r.amt).sort((a,b)=>a-b), med=amts[Math.floor(amts.length/2)], near=v=>r=>Math.abs(r.amt-v)<=Math.max(.5,v*.08);
+    let L=list.filter(near(med));
+    if(L.length<2||L.length<list.length*.8){ // most charges must match: stops groceries and gas from slipping in
+      L=list.filter(near(list[list.length-1].amt)); // ...or the current price, counted from when it started (price went up)
+      const since=L.length?list.filter(r=>r.date>=L[0].date).length:0;
+      if(L.length<3||L.length<since*.8) continue;
+    }
     const gaps=[]; for(let i=1;i<L.length;i++) gaps.push((L[i].date-L[i-1].date)/864e5);
     const gap=gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
     let freq=null,perYear=0;
@@ -347,6 +357,7 @@ function detect(rows){
     else if(gap>=85&&gap<=95){freq="Quarterly";perYear=4}
     else if(gap>=350&&gap<=380){freq="Yearly";perYear=1}
     if(!freq||(perYear>=26&&L.length<3)) continue; // weekly/biweekly needs 3+ charges, or two one-off payments look like a habit
+    if(gaps[0]<gap*.4) continue; // bunched together (several on one week), not a billing cycle
     const consistent=gaps.filter(x=>Math.abs(x-gap)<=Math.max(4,gap*.15)).length/gaps.length;
     if(consistent<.6) continue;
     const name=L[L.length-1].desc.replace(/\s+/g," ").slice(0,38);
@@ -366,7 +377,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 
 let spent=[];
 // Bank transfer lines like "Fund Transfer to Bank (XYZ), Acc: JANE DOE (123…)" -> "JANE DOE"
-const payee=d=>(d.replace(/^.*\bAcc:\s*/i,"").replace(/\b(dt|date)\s*:.*$/i,"").replace(/\bA\/C\b.*$/i,"").replace(/\(.*?(\)|$)/g,"")
+const payee=d=>(d.replace(/^.*\bAcc:\s*/i,"").replace(/\b(dt|date)\s*:.*$/i,"").replace(/\bA\/C\b.*$/i,"").replace(/\([^()]*\)/g,"").replace(/\([^()]*\)/g,"").replace(/[()]/g," ")
   .replace(/\b(raast|symmetry|mobile|web|online|funds?|transfers?|to|from|bank)\b/gi,"").replace(/\S*\d\S*/g,"").replace(/[\s,:;%-]+/g," ").trim()||d).slice(0,48);
 function often(){
   const g={}; spent.forEach(r=>{if(!r.key) return; const x=g[r.key]=g[r.key]||{n:0,t:0,name:r.desc}; x.n++; x.t+=r.amt});
@@ -434,8 +445,9 @@ async function pdfText(file){
 }
 // Bank tables: a date in the left column, a description that wraps over several lines, and separate Debit / Credit / Balance columns.
 // Rows are rebuilt around each date, and amounts are sorted into columns by their position under the headers.
-const DATE_CELL=/^\s*(\d{1,2}[-\/ ][A-Za-z]{3,9}\.?[-\/ ]\d{2,4}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z]{3,9}\.? \d{1,2},? \d{4})\s*$/;
-const MONEY_CELL=/^\s*\(?-?[$£€]?\s?\d{1,3}(?:,\d{3})*\.\d{2}\)?\s*(?:CR|DR|-)?\s*$/i;
+const DATE_CELL=/^\s*(\d{1,2}[-\/ ][A-Za-z]{3,9}\.?,?[-\/ ]+\d{2,4}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z]{3,9}\.? \d{1,2},? \d{4})\s*$/;
+const MONEY_CELL=/^\s*[+-]?\s?\(?-?\s?(?:Rs\.?|PKR|[$£€₹])?\s?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?\s*(?:CR|DR|-)?\s*$/i;
+const signOf=s=>/^\s*\+/.test(s)||/CR\s*$/i.test(s)?"+":/^\s*-|^\s*\(|-\s*$|DR\s*$/i.test(s)?"-":"";
 function tableRows(items){
   const it=items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width||0})); it.forEach(i=>i.cx=i.x+i.w/2);
   const dates=it.filter(i=>DATE_CELL.test(i.s)&&parseDate(i.s)); if(dates.length<2) return [];
@@ -446,7 +458,8 @@ function tableRows(items){
   const hdr=(re)=>it.filter(i=>re.test(i.s)&&i.y>anchors[anchors.length-1].y).map(i=>i.cx);
   const H={out:hdr(/^(debits?|withdrawals?|money out|paid out|payments?|charges?)$/i),in:hdr(/^(credits?|deposits?|money in|paid in|receipts?)$/i),bal:hdr(/^balance$/i)};
   const heads=[...H.out.map(x=>({x,k:"out"})),...H.in.map(x=>({x,k:"in"})),...H.bal.map(x=>({x,k:"bal"}))];
-  const moneyLeft=Math.min(...it.filter(i=>MONEY_CELL.test(i.s)).map(i=>i.x), ...heads.map(h=>h.x-40));
+  const near=i=>anchors.some(a=>Math.abs(a.y-i.y)<=25);
+  const moneyLeft=Math.min(...it.filter(i=>MONEY_CELL.test(i.s)&&near(i)).map(i=>i.x), ...heads.map(h=>h.x-40));
   const rows=anchors.map(a=>({a,desc:[],out:null,in:null,any:[]}));
   for(const i of it){
     if(anchors.includes(i)) continue;
@@ -460,12 +473,12 @@ function tableRows(items){
   const res=[];
   for(const r of rows){
     const desc=r.desc.sort((a,b)=>b.y-a.y||a.x-b.x).map(d=>d.s).join(" ").replace(/\s+/g," ").trim();
-    let amt=null,credit=false;
+    let amt=null,credit=false,sign;
     if(r.out!=null) amt=r.out; else if(r.in!=null){amt=r.in;credit=true}
-    else if(r.any.length){ const s=r.any.sort((a,b)=>a.x-b.x)[0].s; amt=s; credit=/CR\s*$/i.test(s) }
+    else if(r.any.length){ amt=r.any.sort((a,b)=>a.x-b.x)[0].s; sign=signOf(amt) }
     if(amt==null||!/[a-z]{2}/i.test(desc)) continue;
-    const n=Math.abs(parseAmount(amt.replace(/CR|DR/i,""))); if(!(n>0)) continue;
-    res.push({date:parseDate(r.a.s),amt:n,desc,credit,key:normalize(desc)});
+    const n=Math.abs(parseAmount(amt.replace(/CR|DR|Rs\.?|PKR/ig,""))); if(!(n>0)) continue;
+    res.push({date:parseDate(r.a.s),amt:n,desc,credit,sign,key:normalize(desc)});
   }
   return res;
 }
@@ -481,11 +494,11 @@ async function handleFiles(files){
     if(!rows.length) setLocale(text);
     rows.push(...parseRows(text));
     if(!rows.length){$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
-    const out=rows.filter(r=>!r.credit);
+    direction(rows); const out=rows.filter(r=>!r.credit);
     spent=out; found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`; render();
   }catch(e){ $("status").textContent=e.message||"Something went wrong reading that file." }
 }
-function scanText(t){setLocale(t); const rows=parseRows(t); spent=rows; found=detect(rows); $("status").textContent=`Read ${rows.length} transactions.`; render()}
+function scanText(t){setLocale(t); const rows=parseRows(t); direction(rows); spent=rows.filter(r=>!r.credit); found=detect(spent); $("status").textContent=`Read ${rows.length} transactions${spent.length<rows.length?` (${spent.length} money out, deposits ignored)`:""}.`; render()}
 
 $("drop").onclick=()=>$("file").click();
 $("drop").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click()}};
