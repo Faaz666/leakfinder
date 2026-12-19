@@ -42,6 +42,17 @@ button,.btn{font:600 18px var(--sans);min-height:48px;padding:10px 22px;border-r
 .btn-ghost{background:transparent;color:var(--band-ink);border-color:#ffffff55}
 .btn-alt{background:var(--card);color:var(--ink);border-color:var(--line)}
 :focus-visible{outline:3px solid #ffb703;outline-offset:3px}
+#keyDlg{max-width:560px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:20px;padding:0;background:var(--card);color:var(--ink);box-shadow:0 30px 80px #0008}
+#keyDlg::backdrop{background:#000a;backdrop-filter:blur(3px)}
+#keyDlg .in{padding:30px 30px 26px}#keyDlg h2{font-size:2rem;margin:0 0 .4rem}
+#keyDlg .big{font-size:2.6rem;line-height:1;margin-bottom:.6rem}
+#keyDlg ol{margin:.8rem 0 1.1rem;padding-left:1.3rem}#keyDlg li{margin:.35rem 0}
+#keyDlg code{font:600 .95em ui-monospace,Consolas,monospace;background:var(--soft);border:1px solid var(--line);padding:1px 6px;border-radius:6px}
+#keyIn{width:100%;font:600 20px ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase;padding:14px 16px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+#keyIn:focus{border-color:var(--go);outline:none}
+#keyDlg .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}#keyDlg .row .btn-main{flex:1}
+#keyMsg{min-height:1.5em;margin:.7rem 0 0;font-weight:600}#keyMsg.bad{color:var(--leak)}#keyMsg.ok{color:var(--go)}
+#keyDlg .x{position:absolute;top:10px;right:12px;background:none;color:var(--mute);font-size:28px;min-height:0;padding:4px 10px}
 /* band */
 header{background:var(--band);color:var(--band-ink)}
 nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0;gap:16px;flex-wrap:wrap}
@@ -216,6 +227,24 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
   <div class="wrap">Leakfinder · one-time purchase · 30-day money-back promise · <a href="cancel/">Cancel guides</a> · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="refund.html">Refunds</a> · <a href="https://github.com/Faaz666/leakfinder/issues">Support</a></div>
 </footer>
 
+<dialog id="keyDlg" aria-labelledby="keyTitle">
+  <button type="button" class="x" id="keyX" aria-label="Close">×</button>
+  <div class="in">
+    <div id="keyThanks" hidden><div class="big">🎉</div><h2 id="keyTitle">Payment received. Thank you!</h2>
+      <p style="margin:0;color:var(--mute)">One last step: unlock Pro with the license key Creem just emailed you.</p></div>
+    <div id="keyPlain"><h2>Unlock Leakfinder Pro</h2><p style="margin:0;color:var(--mute)">Paste the license key from your purchase receipt.</p></div>
+    <ol>
+      <li>Open the email <b>“Your receipt from Leakfinder”</b> from Creem. Check Spam or Promotions if it isn't in your inbox.</li>
+      <li>Find <b>Your license key</b> near the bottom. It looks like <code>ABCDE-FGHIJ-KLMNO-PQRST-UVWXY</code>.</li>
+      <li>Copy it and paste it here:</li>
+    </ol>
+    <form id="keyForm"><label for="keyIn" class="sr" style="position:absolute;left:-9999px">License key</label>
+      <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+      <div class="row"><button type="submit" class="btn btn-main" id="keyGo">Unlock Pro</button></div></form>
+    <p id="keyMsg" role="status"></p>
+    <p style="margin:.4rem 0 0;font-size:.9rem;color:var(--mute)">Your key works on up to 3 devices. Keep the email, you'll need it on a new device.</p>
+  </div>
+</dialog>
 <script>
 {
 // ===== CONFIG =====
@@ -265,11 +294,17 @@ async function unlock(input){
     return /limit/i.test(m)?"This key is already in use on 3 devices. Reply to your receipt email and we'll reset it.":(m||"That key didn't work. Try again in a minute.");
   }catch(e){ return "Couldn't reach the license check. Check your connection and try again."; }
 }
+function openKey(thanks){
+  $("keyThanks").hidden=!thanks; $("keyPlain").hidden=thanks; $("keyMsg").textContent=""; $("keyIn").disabled=false;
+  delete $("keyGo").dataset.done; $("keyGo").textContent="Unlock Pro";
+  if(pro){ $("keyMsg").className="ok"; $("keyMsg").textContent="✓ Pro is already unlocked on this device."; }
+  $("keyDlg").showModal(); setTimeout(()=>$("keyIn").focus(),50);
+}
 (async()=>{
   const q=new URLSearchParams(location.search);
   if(q.has("code")||q.has("paid")||q.has("checkout_id")) history.replaceState(null,"",location.pathname+location.hash);
   if(q.get("code")&&await unlock(q.get("code"))==="ok") $("status").textContent="Pro unlocked on this device.";
-  else if(q.has("paid")||q.has("checkout_id")) $("status").innerHTML="<b>Thank you for buying Leakfinder Pro!</b> Your license key is in the receipt email from Creem (check spam too). Click <b>“Already bought? Enter your key”</b> under the Pro box and paste it.";
+  else if(q.has("paid")||q.has("checkout_id")) openKey(true);
   await checkStored();
 })();
 let CUR="USD", DMY=false;
@@ -596,8 +631,18 @@ $("file").onchange=e=>handleFiles(e.target.files);
 ["dragover","dragenter"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.add("over")}));
 ["dragleave","drop"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.remove("over")}));
 $("drop").addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
-$("codeBtn").onclick=async()=>{const c=prompt("Paste your Leakfinder Pro license key (from your Creem receipt email)"); if(!c) return;
-  const r=await unlock(c); if(r==="ok"){ $("status").textContent="Pro unlocked on this device."; } else if(r) alert(r);};
+$("codeBtn").onclick=()=>openKey(false);
+$("keyX").onclick=()=>$("keyDlg").close();
+$("keyDlg").addEventListener("click",e=>{ if(e.target===$("keyDlg")) $("keyDlg").close(); });
+$("keyForm").onsubmit=async e=>{ e.preventDefault();
+  if($("keyGo").dataset.done){ $("keyDlg").close(); location.hash="#check"; return; }
+  const v=$("keyIn").value.trim(), m=$("keyMsg"); if(!v){ m.className="bad"; m.textContent="Paste your key first."; return; }
+  $("keyGo").disabled=true; m.className=""; m.textContent="Checking your key…";
+  const r=await unlock(v); $("keyGo").disabled=false;
+  if(r==="ok"){ m.className="ok"; m.textContent="✓ Pro is unlocked on this device. Every result is now visible."; $("keyIn").disabled=true;
+    $("keyGo").textContent=found.length?"See my results":"Check a statement"; $("keyGo").dataset.done=1; $("status").textContent="Pro unlocked on this device."; }
+  else { m.className="bad"; m.textContent=r||"That key didn't work."; }
+};
 $("cur").onchange=e=>{CUR=e.target.value; if(found.length||spent.length) render();};
 $("scan").onclick=()=>scanText($("raw").value);
 $("sample").onclick=()=>{
