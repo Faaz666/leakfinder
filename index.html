@@ -149,12 +149,12 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
 <section id="check">
   <div class="wrap">
     <h2>Check your statement</h2>
-    <p class="lead">PDF statements and CSV downloads both work. You can drop in several monthly PDFs at once.</p>
+    <p class="lead">PDF statements, CSV downloads, scanned statements and phone photos of paper statements all work. You can drop in several months at once.</p>
     <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose statement files">
       <b>Drop your statement here</b>
-      <p>PDF or CSV · Chase, Bank of America, Wells Fargo, Capital One, Citi, Amex, Discover and most other banks</p>
+      <p>PDF, CSV, scanned statement or phone photo · Chase, Bank of America, Wells Fargo, Capital One, Citi, Amex, Discover and most other banks</p>
       <span class="btn btn-alt">Choose files</span>
-      <input type="file" id="file" accept=".csv,.txt,.pdf,application/pdf,text/csv" multiple class="hidden">
+      <input type="file" id="file" accept=".csv,.txt,.pdf,application/pdf,text/csv,image/*" multiple class="hidden">
     </div>
     <p id="status" role="status"></p>
     <details><summary>Or paste transaction rows instead</summary>
@@ -202,7 +202,7 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
     <div class="faq">
       <div><b>Is my bank information uploaded?</b><p>No. Your statement is opened and read inside your own web browser. It is never sent to us or anyone else, and we never ask for your bank password.</p></div>
       <div><b>Which file should I download from my bank?</b><p>Either works. A CSV transaction download is the most reliable. Monthly PDF statements work too; drop in a few months at once so repeating charges show up.</p></div>
-      <div><b>What if it misses something?</b><p>A charge has to appear at least twice to count as repeating, so longer histories find more. Yearly renewals need 13 months or more. Scanned paper statements (photos) can't be read.</p></div>
+      <div><b>What if it misses something?</b><p>A charge has to appear at least twice to count as repeating, so longer histories find more. Yearly renewals need 13 months or more. Scanned statements and phone photos work too; clear, flat, well-lit pages read best.</p></div>
       <div><b>Is Pro a subscription?</b><p>No. Pro is $12, paid once. If it doesn't save you more than it cost, ask for a refund within 30 days.</p></div>
     </div>
   </div>
@@ -219,6 +219,7 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
 const CHECKOUT_URL = "";
 const FREE_ROWS = 3;
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
 // ==================
 
 const $ = id => document.getElementById(id);
@@ -367,10 +368,29 @@ function loadPdf(){
     s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";ok(window.pdfjsLib)};
     s.onerror=()=>{pdfLib=null;fail(new Error("Couldn't load the PDF reader. Check your connection and try again."))};document.head.appendChild(s)});
 }
+// OCR for scanned PDFs and photos: Tesseract.js runs inside the browser; nothing is uploaded
+let ocrWorker=null;
+function loadOcr(){
+  if(ocrWorker) return ocrWorker;
+  return ocrWorker=new Promise((ok,fail)=>{const s=document.createElement("script");s.src=TESS+"tesseract.min.js";
+    s.onload=async()=>{try{ok(await window.Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")$("status").textContent=`Reading the scanned page… ${Math.round(m.progress*100)}%`}}))}catch(e){ocrWorker=null;fail(e)}};
+    s.onerror=()=>{ocrWorker=null;fail(new Error("Couldn't load the scan reader. Check your connection and try again."))};document.head.appendChild(s)});
+}
+async function ocr(img){
+  $("status").textContent="Getting the scan reader ready (first time takes a few seconds)…";
+  const w=await loadOcr(); const {data}=await w.recognize(img); return data.text;
+}
 async function pdfText(file){
   const lib=await loadPdf(); const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise; const out=[];
   for(let p=1;p<=doc.numPages;p++){
-    const items=(await (await doc.getPage(p)).getTextContent()).items.filter(i=>i.str.trim());
+    const page=await doc.getPage(p);
+    const items=(await page.getTextContent()).items.filter(i=>i.str.trim());
+    if(items.map(i=>i.str).join("").length<40){ // no text layer: a scanned page
+      const vp=page.getViewport({scale:2.5}), c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height;
+      await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+      $("status").textContent=`Page ${p} of ${doc.numPages} is scanned. Reading it…`;
+      out.push(await ocr(c)); continue;
+    }
     const lines=[];
     for(const it of items){ const y=it.transform[5], x=it.transform[4];
       let ln=lines.find(l=>Math.abs(l.y-y)<3); if(!ln) lines.push(ln={y,parts:[]}); ln.parts.push({x,s:it.str}) }
@@ -383,9 +403,9 @@ async function handleFiles(files){
   $("status").textContent=`Reading ${files.length>1?files.length+" files":files[0].name}…`;
   try{
     let text="";
-    for(const f of files) text+="\n"+(/\.pdf$/i.test(f.name)||f.type==="application/pdf"?await pdfText(f):await f.text());
+    for(const f of files) text+="\n"+(/\.pdf$/i.test(f.name)||f.type==="application/pdf"?await pdfText(f):/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name)?await ocr(f):await f.text());
     const rows=parseRows(text);
-    if(!rows.length){$("status").textContent="We couldn't find transactions in that file. If it's a scanned or photographed statement, download the PDF or CSV from your bank's website instead.";return}
+    if(!rows.length){$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
     found=detect(rows); $("status").textContent=`Read ${rows.length} transactions.`; render();
   }catch(e){ $("status").textContent=e.message||"Something went wrong reading that file." }
 }
