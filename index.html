@@ -44,7 +44,7 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
 <body>
 <main>
   <span class="badge">🔒 100% private: your file never leaves this browser tab</span>
-  <h1>The average person wastes <em>$200+ a year</em> on subscriptions they forgot about.</h1>
+  <h1>You're probably paying for <em>subscriptions you forgot about.</em></h1>
   <p class="sub">Drop in a bank or card statement (CSV). In 3 seconds Leakfinder lists every recurring charge, what it costs you per year, and how to cancel it.</p>
 
   <div class="drop" id="drop">
@@ -71,11 +71,11 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
     <div class="paywall" id="paywall">
       <h3 id="pwTitle">Unlock the full list</h3>
       <p>See every recurring charge, step-by-step cancel guides, and calendar reminders before each renewal. One-time payment. No subscription (obviously).</p>
-      <div class="price"><s>$29</s> $12</div>
+      <div class="price">$12 <span style="font-size:16px;font-weight:400;color:var(--mute)">once</span></div>
       <div class="row">
         <a id="buy" href="#" target="_blank" rel="noopener"><button class="primary">Unlock Leakfinder Pro</button></a>
       </div>
-      <p style="margin-top:10px;font-size:14px">After paying you're sent straight back here with Pro unlocked. On a new device, open the "Return to Leakfinder" link in your receipt email.</p>
+      <p style="margin-top:10px;font-size:14px">After paying you're sent straight back here with Pro unlocked. Need it on another device? Reply to your receipt email and we'll sort it out.</p>
     </div>
     <div class="row hidden" id="proTools">
       <button id="ics">📅 Export renewal reminders (.ics)</button>
@@ -92,7 +92,7 @@ footer{color:var(--mute);font-size:13px;margin-top:40px;text-align:center}
 </main>
 <script>
 // ===== CONFIG: fill these in after setting up Lemon Squeezy (see LAUNCH-KIT.md) =====
-const CHECKOUT_URL = "#"; // set to the Creem payment link
+const CHECKOUT_URL = "https://www.creem.io/product/prod_3X1i19z9oZTR5soJ5k845J";
 const FREE_ROWS = 3;
 // ===================================================================================
 
