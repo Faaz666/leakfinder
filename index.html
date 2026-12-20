@@ -284,7 +284,7 @@ const $ = id => document.getElementById(id);
 if (CHECKOUT_URL) $("buy").href = CHECKOUT_URL;
 // Start checkout through the key server so Creem sends the buyer back with a checkout_id we can turn into their key.
 if (KEYS_API) $("buy").addEventListener("click", async e => {
-  e.preventDefault(); const b=e.currentTarget, t=b.textContent; b.textContent="Opening secure checkout…";
+  e.preventDefault(); hit("buy"); const b=e.currentTarget, t=b.textContent; b.textContent="Opening secure checkout…";
   try{ const r=await fetch(KEYS_API+"/buy"), j=await r.json(); if(j.url){ location.href=j.url; return; } }catch(_){}
   b.textContent=t; location.href=CHECKOUT_URL;
 });
@@ -296,6 +296,12 @@ const PRODUCT = "prod_3X1i19z9oZTR5soJ5k845J", LIC = "https://api.creem.io/v1/cl
 const CODES = ["aac362fe553c3a9a4e9ed1197079a6248c53c2069bd4a3f030870ab38dc27ebb"]; // SHA-256 of owner/tester codes
 const ls = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 ls.set("lf_pro",null); // the old flag no longer means anything
+// Anonymous step counts (no cookies, no IDs, nothing from your file): just "a visit", "a scan finished", "buy clicked".
+function hit(e,s,d){ if(!KEYS_API||navigator.webdriver||/^(localhost|127\.)/.test(location.hostname)||ls.get("lf_code")) return;
+  try{ fetch(KEYS_API+"/hit?e="+e+(s?"&s="+encodeURIComponent(s):"")+(d?"&d="+d:""),{mode:"no-cors",keepalive:true}); }catch(_){} }
+{ const q=new URLSearchParams(location.search); let r=""; try{ r=new URL(document.referrer).hostname.replace(/^www\.|^m\.|^l\.|^lm\./,""); }catch(_){}
+  if(r===location.hostname) r="";
+  hit("visit", q.get("utm_source")||(q.has("fbclid")?"facebook":r)||"direct", matchMedia("(pointer:coarse)").matches?"phone":"computer"); }
 async function codeOk(c){
   const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(c).trim().toUpperCase())))].map(b=>b.toString(16).padStart(2,"0")).join("");
   return CODES.includes(h);
@@ -319,7 +325,7 @@ async function unlock(input){
   const v=String(input).trim(); if(!v) return "";
   if(await codeOk(v)){ ls.set("lf_code",v.toUpperCase()); setPro(true); return "ok"; }
   try{ const {code,j}=await lic("activate",{key:v,instance_name:"web-"+Math.random().toString(36).slice(2,8)});
-    if(code===200&&good(j)&&j.instance){ ls.set("lf_key",v); ls.set("lf_inst",j.instance.id); setPro(true); return "ok"; }
+    if(code===200&&good(j)&&j.instance){ hit("key"); ls.set("lf_key",v); ls.set("lf_inst",j.instance.id); setPro(true); return "ok"; }
     if(code===404) return "We couldn't find that key. Copy it exactly from your Creem receipt email.";
     if(code===200) return "That key isn't for Leakfinder Pro, or it has been turned off.";
     const m=[].concat(j.message||[]).join(" ");
@@ -349,7 +355,7 @@ function openKey(thanks){
   const q=new URLSearchParams(location.search);
   if(q.has("code")||q.has("paid")||q.has("checkout_id")) history.replaceState(null,"",location.pathname+location.hash);
   if(q.get("code")&&await unlock(q.get("code"))==="ok") $("status").textContent="Pro unlocked on this device.";
-  else if(q.has("paid")||q.has("checkout_id")){ openKey(true); if(KEYS_API&&q.get("checkout_id")) autoKey(q.get("checkout_id")); }
+  else if(q.has("paid")||q.has("checkout_id")){ hit("paid"); openKey(true); if(KEYS_API&&q.get("checkout_id")) autoKey(q.get("checkout_id")); }
   await checkStored();
 })();
 let CUR="USD", DMY=false;
@@ -704,6 +710,7 @@ function tableRows(items){
 async function handleFiles(files){
   files=[...files]; if(!files.length) return;
   $("status").textContent=`Reading ${files.length>1?files.length+" files":files[0].name}…`; OCRQ={n:0,low:0};
+  { const f=files[0], n=f.name.toLowerCase(); hit("file", /\.pdf$/.test(n)||f.type==="application/pdf"?"pdf":/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|bmp|gif)$/.test(n)?"photo":/\.(csv|txt|tsv)$/.test(n)?"csv":/\.xlsx?$/.test(n)?"excel":"other"); }
   try{
     let text="", rows=[];
     for(const f of files){
@@ -712,10 +719,11 @@ async function handleFiles(files){
     }
     if(!rows.length) setLocale(text);
     rows.push(...parseRows(text));
-    if(!rows.length){$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
+    if(!rows.length){hit("noread");$("status").textContent="We couldn't find transactions in that file. For photos, lay the page flat in good light and make sure the dates and amounts are sharp. A PDF or CSV from your bank's website always works best.";return}
     direction(rows); const out=rows.filter(r=>!r.credit);
     spent=out; found=detect(out); $("status").textContent=`Read ${rows.length} transactions${out.length<rows.length?` (${out.length} money out, deposits ignored)`:""}.`
       +(OCRQ.n>50&&OCRQ.low/OCRQ.n>.06?" Parts of this scan were hard to read, so a few charges may be missing. A sharper photo, or the PDF from your bank's website, gives the most complete list.":""); render();
+    hit(found.length?"results":"none"); if(!pro&&found.length>FREE_ROWS) hit("locked");
   }catch(e){ $("status").textContent=e.message||"Something went wrong reading that file." }
 }
 function scanText(t){setLocale(t); const rows=parseRows(t); direction(rows); spent=rows.filter(r=>!r.credit); found=detect(spent); $("status").textContent=`Read ${rows.length} transactions${spent.length<rows.length?` (${spent.length} money out, deposits ignored)`:""}.`; render()}
@@ -741,7 +749,7 @@ $("keyForm").onsubmit=async e=>{ e.preventDefault();
 };
 $("cur").onchange=e=>{CUR=e.target.value; if(found.length||spent.length) render();};
 $("scan").onclick=()=>scanText($("raw").value);
-$("sample").onclick=()=>{
+$("sample").onclick=()=>{ hit("sample");
   const m=["NETFLIX.COM 866-579",15.49,"SIRIUSXM RADIO",17.99,"NORTON *ANTIVIRUS",9.99,"PLANET FITNESS #0421",24.99,"AUDIBLE*US2K3",14.95,"APPLE.COM/BILL ICLOUD",2.99,"AMAZON PRIME*MEMBERSHIP",14.99,"PELOTON MEMBERSHIP",44.00,"ANCESTRY.COM",24.99,"PARAMOUNT+ 888",11.99];
   const lines=["Date,Description,Amount"];
   for(let mo=0;mo<6;mo++){ for(let i=0;i<m.length;i+=2){ lines.push(`2026-${String(mo+6).padStart(2,"0")}-${String(3+i).padStart(2,"0")},${m[i]},-${m[i+1].toFixed(2)}`) }
