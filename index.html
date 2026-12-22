@@ -123,6 +123,28 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
   .stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8em;color:var(--mute);font-size:15px}.stack tr{border-bottom:1px solid var(--line)}
   .stmt{margin-right:64px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+/* tap your subscriptions */
+.hero.tap{display:block;padding:20px 0 34px}.hero.tap h1{margin:0 0 12px;max-width:16em}.hero.tap p{margin:0}.hero.tap .trust{margin-top:14px}
+#tap{padding:32px 0 56px}.tapgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:36px;align-items:start}
+#tap fieldset{border:0;padding:0;margin:0 0 22px}#tap legend{font-weight:700;padding:0;margin-bottom:10px}
+.picks{display:flex;flex-wrap:wrap;gap:10px}
+.pick{font-weight:600;font-size:17px;min-height:48px;padding:8px 16px;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px}
+.pick[aria-pressed=true]{background:var(--band);border-color:var(--band);color:var(--band-ink)}.pick[aria-pressed=true]::before{content:"✓"}
+.mine{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;position:sticky;top:16px;scroll-margin-top:16px}
+.mine h2{font-size:28px;margin:0}.mine .tot{font:56px/1.05 var(--serif);color:var(--leak);margin:8px 0 0}.mine .sub{color:var(--mute);margin:4px 0 0}
+#myList{list-style:none;padding:0;margin:16px 0 0}#myList li{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+#myList b{overflow-wrap:anywhere}#myList .amt{display:flex;align-items:center;gap:6px;color:var(--mute)}
+#myList input[type=text],#addForm input{font:600 17px var(--sans);min-height:44px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#myList input[type=text]{width:86px;text-align:right}#myList li.need input[type=text]{border-color:var(--leak)}
+#myList label.drop1{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}#myList input[type=checkbox]{width:22px;height:22px;accent-color:var(--band)}
+#myList a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.save{background:var(--mark);border-radius:12px;padding:14px 16px;margin:8px 0 0;font-weight:700}
+#addForm{display:flex;flex-wrap:wrap;gap:10px}#addForm input{flex:1 1 200px}
+.next{border-top:1px solid var(--line);margin-top:16px;padding-top:18px}.next p{margin:0 0 14px}.next .btn{width:100%}
+.tapbar{position:fixed;inset:auto 0 0;z-index:5;background:var(--band);color:var(--band-ink);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 -8px 24px #0004}
+.tapbar b{display:block;font-size:20px;line-height:1.2}.tapbar span{font-size:16px;color:var(--band-mute)}
+@media(max-width:860px){.tapgrid{grid-template-columns:minmax(0,1fr)}.mine{position:static;padding:20px 16px}.tapbar.on{display:flex}}
+@media(max-width:600px){nav{padding:12px 0}nav .links{display:none}.hero.tap{padding:4px 0 20px}.hero.tap h1{font-size:32px;margin-bottom:8px}.hero.tap p{font-size:18px}.hero.tap .trust{gap:4px 14px;margin-top:10px}#tap{padding-top:20px}}
 </style>
 </head>
 <body>
@@ -132,31 +154,36 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
       <a class="logo" href="/"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 8 5 11.5 5 15a7 7 0 0 0 14 0c0-3.5-3-7-7-13z" fill="#ffd75e"/></svg>Leakfinder</a>
       <div class="links"><a href="#check">Check a statement</a><a href="cancel/">Cancel guides</a><a href="#faq">Questions</a></div>
     </nav>
-    <div class="hero">
-      <div>
-        <span class="pill"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h1v12H5V10h1zm2 0h8V7a4 4 0 0 0-8 0v3z" fill="currentColor"/></svg>Your statement never leaves your computer</span>
-        <h1>Find the subscriptions you forgot you're paying for.</h1>
-        <p>Drop in a bank or credit card statement, PDF or spreadsheet. Leakfinder lists every charge that repeats, what it costs you a year, and how to cancel it.</p>
-        <div class="ctas"><a class="btn btn-main" href="#check">Check my statement</a><button class="btn-ghost" id="sample">See an example</button></div>
-        <div class="trust"><span>Free scan</span><span>No bank password</span><span>No account</span></div>
-      </div>
-      <div class="stmt" aria-label="Example bank statement with recurring charges highlighted">
-        <div class="stmt-h"><b>Checking account</b><span>Statement<br>Nov 1 to Nov 30</span></div>
-        <div class="r"><span>11/02</span><span>Grocery Outlet</span><span>$64.18</span></div>
-        <div class="r hit" data-y="$215/yr"><span>11/03</span><span>SiriusXM Radio</span><span>$17.99</span></div>
-        <div class="r"><span>11/05</span><span>Shell Oil</span><span>$41.07</span></div>
-        <div class="r hit" data-y="$120/yr"><span>11/09</span><span>Norton Antivirus</span><span>$9.99</span></div>
-        <div class="r"><span>11/12</span><span>CVS Pharmacy</span><span>$12.40</span></div>
-        <div class="r hit" data-y="$186/yr"><span>11/15</span><span>Netflix.com</span><span>$15.49</span></div>
-        <div class="r hit" data-y="$300/yr"><span>11/21</span><span>Planet Fitness</span><span>$24.99</span></div>
-        <div class="stmt-f"><span>4 repeating charges</span><span>$821 a year</span></div>
-      </div>
+    <div class="hero tap">
+      <h1>What are your subscriptions costing you a year?</h1>
+      <p>Tap the ones you pay for. You'll see your yearly total and how to cancel the ones you don't need.</p>
+      <div class="trust"><span>Free</span><span>No account</span><span>No bank details</span></div>
     </div>
   </div>
 </header>
 
+<section id="tap">
+  <div class="wrap tapgrid">
+    <div>
+      <div id="pickGroups"></div>
+      <form id="addForm"><input id="addName" maxlength="40" autocomplete="off" aria-label="Another subscription" placeholder="Something else? Type its name"><button class="btn-alt" type="submit">Add</button></form>
+    </div>
+    <div class="mine" id="mine" tabindex="-1">
+      <h2>Your subscriptions</h2>
+      <p class="tot" id="myYear" aria-live="polite">$0</p>
+      <p class="sub" id="mySub">Tap a subscription to start.</p>
+      <ul id="myList"></ul>
+      <p class="save hidden" id="mySave" aria-live="polite"></p>
+      <div class="next hidden" id="myNext"><p><b>Those are the ones you remember.</b> A bank statement can show the ones you forgot. It's read on your device and never uploaded.</p>
+        <a class="btn btn-main" href="#check" id="toScan">Look for forgotten ones</a></div>
+    </div>
+  </div>
+</section>
+<div class="tapbar" id="tapbar"><div><b id="barYear"></b><span id="barCount"></span></div><button type="button" class="btn-main" id="barGo">See my list</button></div>
+
 <section>
   <div class="wrap">
+    <h2 style="margin-bottom:24px">Find the ones you forgot</h2>
     <ol class="steps">
       <li><b>Get your statement</b><p>Sign in to your bank's website and download a statement (PDF) or your transactions (CSV). Three months or more works best.</p></li>
       <li><b>Drop it in below</b><p>It's read right here in your browser. No bank password, no account, nothing uploaded.</p></li>
@@ -175,6 +202,7 @@ footer{background:var(--band);color:var(--band-mute);padding:30px 0;font-size:16
       <span class="btn btn-alt">Choose files</span>
       <input type="file" id="file" accept=".csv,.txt,.pdf,application/pdf,text/csv,image/*" multiple class="hidden">
     </div>
+    <div class="row"><button class="btn-alt" id="sample">See an example first</button></div>
     <p id="status" role="status"></p>
     <details><summary>Or paste transaction rows instead</summary>
       <textarea id="raw" placeholder="Date, description, amount, one per line"></textarea>
@@ -792,6 +820,46 @@ $("calFile").onclick=()=>dl("leakfinder-reminders.ics",icsText(reminders()),"tex
 $("calX").onclick=()=>$("calDlg").close();
 $("calDlg").addEventListener("click",e=>{ if(e.target===$("calDlg")) $("calDlg").close(); });
 function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
+// ===== Tap your subscriptions (first step, needs no statement) =====
+// Typical US monthly prices, checked December 2026. null = price varies too much to guess, so the visitor types it.
+const PICKS=[
+ ["TV and video",[["Netflix",19.99,"netflix"],["Hulu",12.49,"hulu"],["Disney+",12.49,"disney-plus"],["HBO Max",18.49,"max"],["Peacock",12.99,"peacock"],["Paramount+",8.99,"paramount-plus"],["YouTube Premium",15.99,"youtube-premium"],["Apple TV",14.99,"apple"]]],
+ ["Shopping, music and reading",[["Amazon Prime",14.99,"amazon-prime"],["Walmart+",12.95,"walmart-plus"],["Spotify",12.99,"spotify"],["SiriusXM",null,"siriusxm"],["Audible",14.95,"audible"],["Kindle Unlimited",11.99,"kindle-unlimited"],["New York Times",null,"nytimes"]]],
+ ["Computer and phone",[["Norton",null,"norton"],["McAfee",null,"mcafee"],["Microsoft 365",9.99,"microsoft-365"],["iCloud+",2.99,"apple"],["Adobe",null,"adobe"]]],
+ ["Fitness and everything else",[["Planet Fitness",null,"planet-fitness"],["Peloton",49.99,"peloton"],["Ancestry",null,"ancestry"],["LinkedIn Premium",39.99,"linkedin-premium"]]]];
+const mine=new Map(), usd=(n,d=0)=>"$"+n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=s=>{const n=parseFloat(String(s).replace(/[^0-9.]/g,"")); return n>0&&n<10000?n:null};
+const seen={}, once=e=>{ if(!seen[e]){ seen[e]=1; hit(e); } }; // new counter names: tap, list, toscan
+$("pickGroups").innerHTML=PICKS.map(([g,l])=>`<fieldset><legend>${g}</legend><div class="picks">${l.map(([n])=>`<button type="button" class="pick" aria-pressed="false" data-n="${n}">${n}</button>`).join("")}</div></fieldset>`).join("");
+const byName=Object.fromEntries(PICKS.flatMap(g=>g[1]).map(x=>[x[0],x]));
+function totals(){
+  const v=[...mine.values()], y=v.reduce((s,x)=>s+(x.p||0)*12,0), need=v.filter(x=>!x.p).length, save=v.filter(x=>x.drop).reduce((s,x)=>s+(x.p||0)*12,0);
+  $("myYear").textContent=usd(y)+(v.length?" a year":"");
+  $("mySub").textContent=!v.length?"Tap a subscription to start.":need?`Type what you pay for ${need} of them to finish your total.`:`${usd(y/12,2)} a month. Prices are typical US prices, so change any that don't match yours.`;
+  $("mySave").classList.toggle("hidden",!save); $("mySave").textContent=save?`Cancelling the ones you ticked saves ${usd(save)} a year.`:"";
+  $("myNext").classList.toggle("hidden",!v.length); $("tapbar").classList.toggle("on",v.length>0&&!barHide);
+  $("barYear").textContent=usd(y)+" a year"; $("barCount").textContent=`${v.length} picked`+(need?`, ${need} to price`:"");
+}
+let barHide=false;
+function drawMine(){
+  $("myList").innerHTML=[...mine].map(([n,x],i)=>`<li data-n="${esc(n)}" class="${x.p?"":"need"}"><b>${esc(n)}</b><span class="amt">$<input type="text" inputmode="decimal" id="amt${i}" aria-label="Monthly price of ${esc(n)}" placeholder="0.00" value="${x.p?x.p.toFixed(2):""}">/mo</span>
+    <label class="drop1"><input type="checkbox" id="drop${i}"${x.drop?" checked":""}>I don't need this</label><a href="${x.slug?`cancel/${x.slug}/`:"https://www.google.com/search?q="+encodeURIComponent("how to cancel "+n)}" target="_blank" rel="noopener">How to cancel</a></li>`).join("");
+  totals();
+}
+$("pickGroups").onclick=e=>{ const b=e.target.closest(".pick"); if(!b) return; const n=b.dataset.n;
+  if(mine.has(n)) mine.delete(n); else { mine.set(n,{p:byName[n][1],slug:byName[n][2],drop:false}); once("tap"); }
+  b.setAttribute("aria-pressed",mine.has(n)); drawMine(); };
+$("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addName").value.trim(); if(!n) return;
+  const k=Object.keys(byName).find(x=>x.toLowerCase()===n.toLowerCase());
+  if(k){ if(!mine.has(k)) document.querySelector(`.pick[data-n="${k}"]`).click(); }
+  else if(![...mine.keys()].some(x=>x.toLowerCase()===n.toLowerCase())){ mine.set(n,{p:null,drop:false}); once("tap"); drawMine(); }
+  $("addName").value=""; };
+$("myList").oninput=e=>{ const li=e.target.closest("li"), x=mine.get(li.dataset.n); if(e.target.type==="checkbox") x.drop=e.target.checked; else { x.p=num(e.target.value); li.classList.toggle("need",!x.p); } totals(); };
+$("barGo").onclick=()=>{ once("list"); $("mine").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"}); $("mine").focus({preventScroll:true}); };
+$("toScan").onclick=()=>once("toscan");
+// the bar gets out of the way once the list itself, or anything below it, is on screen
+const barWatch=()=>{ barHide=$("mine").getBoundingClientRect().top<innerHeight-120; $("tapbar").classList.toggle("on",mine.size>0&&!barHide); };
+addEventListener("scroll",barWatch,{passive:true}); addEventListener("resize",barWatch); drawMine(); barWatch();
 }
 </script>
 </body>
